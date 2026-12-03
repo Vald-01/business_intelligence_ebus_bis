@@ -1,4 +1,4 @@
-# Q01 — Les 9 fichiers sont complets ; 17 entrées documentées, dont 4 contrôles négatifs à 0 ligne et plusieurs éléments non applicables financièrement
+# Q01 — Aucune ligne ne manque par rapport à la documentation ; 17 entrées documentées, dont 4 contrôles négatifs à 0 ligne et plusieurs éléments non applicables financièrement
 
 **Source** — `[CSV]` : requêtes `FROM 'donnees/…csv'` (R01, R03 à R30, R34 à R58 sauf R53, avec les variantes R49b, R49c et R50b) ; R31 est fournie mais **sans résultat chiffré distinct, non utilisable comme preuve** ; `[base]` : requêtes `FROM …` sur `donnees/pixelshope_ia.duckdb` ouverte en `-readonly` (R02, R32, R33, R53). Aucune donnée personnelle brute n'est reproduite : seulement des comptages, des montants agrégés et des exemples de dates invalides.
 
@@ -76,7 +76,7 @@ Cast de mesure utilisé pour `montant_vente` (diagnostic, pas une correction sou
 | A16 | `avis` | **Dates hors calendrier** : `date_avis` absente de `dates.date_key`. Pas d'orphelin `vente_id` ni `produit_key`, pas de note hors 1–5, pas de NULL/vide commentaire. | `date_avis` → `dates` | 52 | Non applicable (pas de montant financier dans `avis`) | `[CSV]` | R26, R27, R28 |
 | A17 | `ventes` | **Clés orphelines produit/canal** : aucun orphelin détecté vers `produits` et `canaux`. | `produit_key`, `canal_key` | 0 | 0 € | `[CSV]` | R29, R30 |
 
-**Suite donnée :** Suites données au tableau : A01 → conversion `TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE)`, contexte.md, « Ce que nous avons appris » (l. 76) et contexte.md, « Les règles du métier », « montant_vente » (l. 54). A02 → copies exactes retirées par `SELECT DISTINCT`, contexte.md, « Les règles du métier », « Doublons » (l. 53). A03 → statuts normalisés, seul `livree` gardé, contexte.md, « Les règles du métier », « Statuts » (l. 52). A04 et A05 → dates impossibles ou hors période exclues et chiffrées, contexte.md, « Les règles du métier » (l. 55). A06 → orphelins gardés dans le CA total, contexte.md, « Les règles du métier », « Clients introuvables » (l. 57). A07 → remise normalisée (remise/100 si > 1), contexte.md, « Ce que nous avons appris » (l. 77-78). A08 → marge recalculée sans la colonne enregistrée, contexte.md, « Les règles du métier », « Marge » (l. 59). A10, A11, A12, A16 → non tranché : aucune règle dans contexte.md ; sans effet sur les chiffres publiés (aucune analyse par ville, segment ou avis ; catégories regroupées telles quelles dans q07). A14 → trafic = site uniquement, contexte.md, « Les règles du métier » (l. 44-45). A15 → retours déduits quelle que soit leur date, contexte.md, « Les règles du métier », « Retours » (l. 56).
+**Suite donnée :** Suites données au tableau : A01 → conversion `TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE)`, contexte.md, « Ce que nous avons appris » (l. 79) et contexte.md, « Les règles du métier », « montant_vente » (l. 54). A02 → copies exactes retirées par `SELECT DISTINCT`, contexte.md, « Les règles du métier », « Doublons » (l. 53). A03 → statuts normalisés, seul `livree` gardé, contexte.md, « Les règles du métier », « Statuts » (l. 52). A04 et A05 → dates impossibles ou hors période exclues et chiffrées, contexte.md, « Les règles du métier » (l. 55). A06 → orphelins gardés dans le CA total, contexte.md, « Les règles du métier », « Clients introuvables » (l. 57). A07 → remise normalisée (remise/100 si > 1), contexte.md, « Ce que nous avons appris » (l. 80-81). A08 → marge recalculée sans la colonne enregistrée, contexte.md, « Les règles du métier », « Marge » (l. 59). A10, A11, A12, A16 → non tranché : aucune règle dans contexte.md ; sans effet sur les chiffres publiés (aucune analyse par ville, segment ou avis ; catégories regroupées telles quelles dans q07). A14 → trafic = site uniquement, contexte.md, « Les règles du métier » (l. 44-45). A15 → retours déduits quelle que soit leur date, contexte.md, « Les règles du métier », « Retours » (l. 56).
 
 > **A07 — recoupement (R54, R55).** Les 5 anciennes lignes `remise > montant_brut` sont **5/5** dans les 87 lignes « pourcentage » (R54), 0 hors. Détail financier (R55) — les `vente_id` sont des identifiants techniques, pas des données personnelles :
 >
@@ -109,15 +109,15 @@ Contrôle de vocabulaire (R50b) : `n_hors_vocab=0`, `remb_hors_vocab=0,00 €`, 
 
 **La lecture**
 
-> ⚠️ `contexte.md` porte « Définition du chiffre d'affaires retenue : (à compléter) », « Période d'analyse : (à compléter) » et « Traitement des cas limites : (à compléter) ». **Aucun CA n'est publié ici ; ces montants sont des expositions brutes à rejouer après validation humaine.** L'impact est **conditionnel à la validation humaine de la règle**. Aucune définition de CA n'est choisie ; si le CA retenu est `Σ(montant_vente)` sur les lignes retenues après validation humaine des règles, l'impact devra être rejoué avec la règle validée.
+> ⚠️ `contexte.md` porte « Définition du chiffre d'affaires retenue : (règle pas encore écrite à ce moment-là) », « Période d'analyse : (règle pas encore écrite à ce moment-là) » et « Traitement des cas limites : (règle pas encore écrite à ce moment-là) ». **Aucun CA n'est publié ici ; ces montants sont des expositions brutes à rejouer après validation humaine.** L'impact est **conditionnel à la validation humaine de la règle**. Aucune définition de CA n'est choisie ; si le CA retenu est `Σ(montant_vente)` sur les lignes retenues après validation humaine des règles, l'impact devra être rejoué avec la règle validée.
 
-**Suite donnée :** Les trois champs sont désormais remplis dans contexte.md, « Les règles du métier » : définition du CA (l. 46-49), période (l. 50), cas limites (l. 51-69). Le CA est calculé et publié dans q02.
+**Suite donnée :** Les trois champs sont désormais remplis dans contexte.md, « Les règles du métier » : définition du CA (l. 46-49), période (l. 50), cas limites (l. 51-70). Le CA est calculé et publié dans q02.
 
-- Les 9 fichiers sont complets (0 écart avec le LISEZ-MOI en CSV comme en base). Les 17 entrées documentées comprennent 4 contrôles négatifs à 0 ligne et plusieurs éléments non applicables financièrement ; environ 11 entrées appellent réellement un arbitrage.
+- Aucune ligne ne manque par rapport à la documentation (0 écart avec le LISEZ-MOI en CSV comme en base). Les 17 entrées documentées comprennent 4 contrôles négatifs à 0 ligne et plusieurs éléments non applicables financièrement ; environ 11 entrées appellent réellement un arbitrage.
 - Le typage reste le risque le plus structurant : `montant_vente` est `VARCHAR` **dans les deux voies** (R34, R32). R35 (`count(*)=8779`, `count(mv)=8779`, `mv_ecartes_cast=0`) lève le risque de perte silencieuse au cast, mais pas la validité métier des valeurs ; le cast de mesure ne corrige pas la source.
 - Le doublon `vente_id` (344 lignes, 172 surnuméraires) reste une **simulation de dédoublonnage — non appliquée** (R08). R44 montre 172 paires `(vente_id, commande_id)` dupliquées sur 172 : toutes les clés dupliquées sont des ex aequo et le tri de R08 n'avait pas de départage métier. R08 et R45 donnent les mêmes totaux **au centime près** (R51 : deltas 0 €, −2,33×10⁻¹⁰ €, 0 €), mais R45 reste un second tirage arbitraire : `row_number() OVER ()` n'a pas d'ordre garanti et les 172 clés dupliquées sont toutes des ex aequo (R44). Ce n'est pas une validation métier du dédoublonnage. R08 et R45 restent des **simulations non canoniques** tant que la règle de départage n'est pas arbitrée. Les 6 911 lignes à `commande_id` multi-lignes sont, elles, normales au grain ligne/article.
 
-  **Suite donnée :** Tranché : pas de départage par `row_number()`, on retire les copies exactes par `SELECT DISTINCT`, contexte.md, « Les règles du métier », « Doublons » (l. 53) ; les 172 doublons sont des copies exactes (contexte.md, « Ce que nous avons appris », l. 79). Appliqué dans q02.
+  **Suite donnée :** Tranché : pas de départage par `row_number()`, on retire les copies exactes par `SELECT DISTINCT`, contexte.md, « Les règles du métier », « Doublons » (l. 53) ; les 172 doublons sont des copies exactes (contexte.md, « Ce que nous avons appris », l. 82). Appliqué dans q02.
 - Les statuts présentent des variantes de casse/accents (`Livrée`, `Annulée`…) : 98 lignes hors codage observé (`livree`, `annulee`) après `lower(trim(...))` — un **sous-ensemble strict** des 175 lignes à casse/espace (98 = 91 `Livrée` + 7 `Annulée`). Les expositions 23 653,87 € et 12 942,12 € **ne sont pas additives**. Aucun statut n'est validé comme inclus ou exclu du CA.
 
   **Suite donnée :** Tranché : normaliser avec `strip_accents(lower(trim(statut)))` et garder uniquement `livree`, contexte.md, « Les règles du métier », « Statuts » (l. 52) et définition du CA (l. 47).
@@ -132,7 +132,7 @@ Contrôle de vocabulaire (R50b) : `n_hors_vocab=0`, `remb_hors_vocab=0,00 €`, 
 
 #### Limites / règles manquantes
 
-1. Définition du CA absente (`contexte.md` : « Définition du chiffre d'affaires retenue : (à compléter) »). Aucun CA publié ; expositions brutes à rejouer après validation humaine. Condition à rejouer : si CA = `Σ(montant_vente_cast)` sur lignes retenues, préciser quels `statut` inclure/exclure.
+1. Définition du CA absente (`contexte.md` : « Définition du chiffre d'affaires retenue : (règle pas encore écrite à ce moment-là) »). Aucun CA publié ; expositions brutes à rejouer après validation humaine. Condition à rejouer : si CA = `Σ(montant_vente_cast)` sur lignes retenues, préciser quels `statut` inclure/exclure.
 
    **Suite donnée :** Tranché : contexte.md, « Les règles du métier », « Définition du chiffre d'affaires retenue » (l. 46-49). Appliqué dans q02.
 2. Période d'analyse absente. `dates.csv` : min/max = 2024-01-01 / 2025-12-31, 731 lignes, `date_key` 20240101 / 20251231 (R38) ; `ventes.date_key` valides : min/max = 20231115 / 20260115, 8 707 lignes (R39). Aucune fenêtre n'est validée ; les 72 dates invalides sont hors de ces min/max.
@@ -140,13 +140,13 @@ Contrôle de vocabulaire (R50b) : `n_hors_vocab=0`, `remb_hors_vocab=0,00 €`, 
    **Suite donnée :** Tranché : du 2024-01-01 au 2025-12-31, bornes incluses, contexte.md, « Les règles du métier », « Période d'analyse » (l. 50).
 3. Traitement des cas limites absent. Points restant à arbitrer : départage des doublons `vente_id` (toutes les clés sont des ex aequo, R44), dates invalides/hors calendrier, marge incohérente, variantes de casse/accents des statuts, virgule décimale dans `montant_vente`, orphelins `client_key`, retours/avis hors calendrier. **LEVÉ — unité de remise vérifiée par l'utilisateur et confirmée en DuckDB (R52/R53) : taux mixte fraction/pourcentage. A07 est remplacée.** L'ancien contrôle R36 (`mv ≈ montant_brut − remise`) n'était pas la bonne formule : avec la normalisation du taux, la relation `mv ≈ montant_brut × (1 − remise_norm)` tient sur 8 779 / 8 779 lignes (tolérance 0,01 €). Les 4 630 lignes précédemment dites "contredites" s'expliquent par le mélange des deux unités de `remise`. La règle de remise devrait être écrite dans `contexte.md` par un humain, conformément à `CONSIGNE.md` règle 3 / `AGENTS.md` ; ce fichier n'a pas été modifié car la consigne ne le demandait pas. A09 est conservé : ces contrôles négatifs ne valident pas à eux seuls la règle de remise.
 
-   **Suite donnée :** Tranché : contexte.md, « Les règles du métier », « Traitement des cas limites » (l. 51-69) — doublons (l. 53), dates (l. 55), marge (l. 59), statuts (l. 52), `montant_vente` (l. 54 et l. 76), orphelins (l. 57), retours quelle que soit leur date (l. 56) ; remise : contexte.md, « Ce que nous avons appris » (l. 77-78). Dates des avis hors calendrier : non tranché, avis non utilisés.
+   **Suite donnée :** Tranché : contexte.md, « Les règles du métier », « Traitement des cas limites » (l. 51-70) — doublons (l. 53), dates (l. 55), marge (l. 59), statuts (l. 52), `montant_vente` (l. 54 et l. 76), orphelins (l. 57), retours quelle que soit leur date (l. 56) ; remise : contexte.md, « Ce que nous avons appris » (l. 80-81). Dates des avis hors calendrier : non tranché, avis non utilisés.
 4. Statuts inclus/exclus du CA non définis (distribution ci-dessus).
 
    **Suite donnée :** Tranché : seul `livree` entre dans le CA, les annulées sont exclues, contexte.md, « Les règles du métier » (l. 47 et l. 52).
 5. `montant_vente` en `VARCHAR` dans CSV et base : anomalie de type confirmée des deux côtés. Le cast est un diagnostic, pas une correction source ; R35 écarte la perte silencieuse, pas l'invalidité métier éventuelle des valeurs.
 
-   **Suite donnée :** Tranché : conversion obligatoire, contexte.md, « Ce que nous avons appris » (l. 76) et contexte.md, « Les règles du métier » (l. 54).
+   **Suite donnée :** Tranché : conversion obligatoire, contexte.md, « Ce que nous avons appris » (l. 79) et contexte.md, « Les règles du métier » (l. 54).
 6. `clients.ville` manquante (24 lignes) : impact métier inconnu ; comptage agrégé seulement.
 
    **Suite donnée :** Non tranché : aucune règle dans contexte.md ; sans effet sur les chiffres publiés (aucune analyse par ville).
@@ -164,7 +164,7 @@ Contrôle de vocabulaire (R50b) : `n_hors_vocab=0`, `remb_hors_vocab=0,00 €`, 
 
 Doutes conservés ouverts, non résolus : CA non défini ; statuts inclus non définis ; période non définie ; départage des doublons non arbitré ; fichier de comparaison dédié absent ; règles 4 et 9 de `CONSIGNE.md` non satisfaites par ce livrable intermédiaire ; `contexte.md` non mis à jour. Doubt levé : unité de `remise` vérifiée par l'utilisateur et confirmée en DuckDB (R52/R53) ; la règle devrait être écrite dans `contexte.md` par un humain (`CONSIGNE.md` règle 3 / `AGENTS.md`), ce qui n'a pas été fait ici car la consigne ne le demandait pas.
 
-**Suite donnée :** CA, statuts, période et doublons : tranchés dans contexte.md, « Les règles du métier » (l. 46-53). Comparaison dédiée : q03. Règle de remise : écrite dans contexte.md, « Ce que nous avons appris » (l. 77-78). Restent ouverts, sans règle dans contexte.md : ville manquante, libellé des segments, casse des catégories, dates des avis.
+**Suite donnée :** CA, statuts, période et doublons : tranchés dans contexte.md, « Les règles du métier » (l. 46-53). Comparaison dédiée : q03. Règle de remise : écrite dans contexte.md, « Ce que nous avons appris » (l. 80-81). Restent ouverts, sans règle dans contexte.md : ville manquante, libellé des segments, casse des catégories, dates des avis.
 
 **Limite d'outil** — R45 utilise un proxy `row_number() OVER ()` car `read_csv(..., file_row_number=true)` n'est pas supporté dans cet environnement : `Binder: The file_row_number option is not supported by this reader`. La formulation « à epsilon près » est désormais chiffrée par R51 (deltas 0 €, −2,33×10⁻¹⁰ €, 0 €).
 
@@ -172,9 +172,9 @@ Bizarreries de libellé conservées telles quelles, sans correction : le libell�
 
 **La vérification**
 
-> ⚠️ Rappel en tête : `contexte.md` porte les trois champs « (à compléter) » (CA, période, cas limites). Aucun CA n'est publié ; les montants sont des expositions financières brutes et tout impact reste conditionnel à la validation humaine de la règle.
+> ⚠️ Rappel en tête : `contexte.md` porte les trois champs « (règle pas encore écrite à ce moment-là) » (CA, période, cas limites). Aucun CA n'est publié ; les montants sont des expositions financières brutes et tout impact reste conditionnel à la validation humaine de la règle.
 
-**Suite donnée :** Les trois champs sont désormais remplis dans contexte.md, « Les règles du métier » (l. 46-69). Le CA est publié dans q02.
+**Suite donnée :** Les trois champs sont désormais remplis dans contexte.md, « Les règles du métier » (l. 46-70). Le CA est publié dans q02.
 
 ##### Comparaison CSV / base des 9 `count(*)`
 
@@ -233,9 +233,9 @@ L'analyste n'a utilisé que `SELECT`/`DESCRIBE` en base `-readonly` (R02, R32, R
 
 **L'impact**
 
-> ⚠️ En tête : `contexte.md` porte « Définition du chiffre d'affaires retenue : (à compléter) », « Période d'analyse : (à compléter) » et « Traitement des cas limites : (à compléter) ». **Aucun CA n'est publié**, les montants sont des **expositions financières** brutes et l'impact est **conditionnel à la validation humaine de la règle**. Aucune définition de CA n'est retenue ici.
+> ⚠️ En tête : `contexte.md` porte « Définition du chiffre d'affaires retenue : (règle pas encore écrite à ce moment-là) », « Période d'analyse : (règle pas encore écrite à ce moment-là) » et « Traitement des cas limites : (règle pas encore écrite à ce moment-là) ». **Aucun CA n'est publié**, les montants sont des **expositions financières** brutes et l'impact est **conditionnel à la validation humaine de la règle**. Aucune définition de CA n'est retenue ici.
 
-**Suite donnée :** Les trois champs sont désormais remplis dans contexte.md, « Les règles du métier » (l. 46-69). Les impacts ont été rejoués avec ces règles dans q02 (CA), q04 (marge) et q05 (acquisition).
+**Suite donnée :** Les trois champs sont désormais remplis dans contexte.md, « Les règles du métier » (l. 46-70). Les impacts ont été rejoués avec ces règles dans q02 (CA), q04 (marge) et q05 (acquisition).
 
 Anomalie par anomalie — aucun correctif appliqué à la source ; « après » et « écart » ne sont renseignés que pour la simulation A02.
 

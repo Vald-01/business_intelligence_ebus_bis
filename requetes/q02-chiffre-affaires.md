@@ -135,7 +135,7 @@ Contrôle 24 mois avec ventes / 24 mois dans le calendrier sur la période ; `mi
    **Suite donnée :** Tranché : chaque remboursement est rattaché au mois et à l'année de la vente, contexte.md, « Les règles du métier », « Résultats par mois et par année » (l. 58).
 2. Copie exacte = `SELECT DISTINCT *` est appliqué à la CTE `raw`, qui contient les colonnes source **plus** la colonne calculée `mv` ; `mv` étant une fonction déterministe de `montant_vente`, le résultat est identique à un `DISTINCT` sur les seules colonnes source, ce que B03b vérifie séparément. Si une normalisation devait précéder le dédoublonnage, la définition changerait ; le contexte ne le prévoit pas.
 
-   **Suite donnée :** Tranché : copies exactes retirées par `SELECT DISTINCT` avant tout calcul, contexte.md, « Les règles du métier », « Doublons » (l. 53) ; confirmé dans contexte.md, « Ce que nous avons appris » (l. 79).
+   **Suite donnée :** Tranché : copies exactes retirées par `SELECT DISTINCT` avant tout calcul, contexte.md, « Les règles du métier », « Doublons » (l. 53) ; confirmé dans contexte.md, « Ce que nous avons appris » (l. 82).
 3. Dates impossibles exclues et chiffrées, sans imputation ; le contexte ne dit pas si elles doivent faire l'objet d'un tableau séparé.
 
    **Suite donnée :** Tranché : les exclure sans inventer de date et indiquer leur nombre et leur montant, contexte.md, « Les règles du métier » (l. 55) ; c'est fait dans l'entonnoir (étape 3). Aucun tableau séparé n'est exigé.

@@ -200,7 +200,7 @@ Tous les écarts de cette section sont **CSV − base**. Les rapprochements CMP 
    **Suite donnée :** Tranché : contexte.md, « Les règles du métier », « Période d'analyse » (l. 50).
 4. **Copie exacte** : `DISTINCT` sur `raw` = colonnes source + `mv` déterministe ; vérifié équivalent à un `DISTINCT` sur colonnes source dans q02 B03b.
 
-   **Suite donnée :** Tranché : contexte.md, « Les règles du métier », « Doublons » (l. 53) ; contexte.md, « Ce que nous avons appris » (l. 79).
+   **Suite donnée :** Tranché : contexte.md, « Les règles du métier », « Doublons » (l. 53) ; contexte.md, « Ce que nous avons appris » (l. 82).
 5. **Dates impossibles** exclues via `TRY_STRPTIME(...) IS NULL`, sans imputation.
 
    **Suite donnée :** Tranché : contexte.md, « Les règles du métier » (l. 55).
@@ -212,10 +212,10 @@ Tous les écarts de cette section sont **CSV − base**. Les rapprochements CMP 
    **Suite donnée :** Tranché : contexte.md, « Les règles du métier », « Clients introuvables » (l. 57).
 8. **Coût des articles retournés non récupéré** : règle explicite du contexte, rappelée comme hypothèse prudente, pas comme doute.
 
-   **Suite donnée :** Déjà écrit : contexte.md, « Les règles du métier » (l. 63) ; la limite correspondante figure dans contexte.md, « Ce que nous ne savons pas » (l. 86).
-9. **Contradiction interne de `contexte.md` non modifié** : `contexte.md:39-40` dit encore « À compléter » alors que les règles sont écrites juste dessous. À corriger avant toute analyse future.
+   **Suite donnée :** Déjà écrit : contexte.md, « Les règles du métier » (l. 63) ; la limite correspondante figure dans contexte.md, « Ce que nous ne savons pas » (l. 89).
+9. **Contradiction interne de `contexte.md` non modifié** : `contexte.md:39-40` dit encore « (règle pas encore écrite à ce moment-là) » alors que les règles sont écrites juste dessous. À corriger avant toute analyse future.
 
-   **Suite donnée :** Résolu : la ligne 39 de contexte.md dit désormais « La définition du chiffre d'affaires retenue par le groupe est écrite ci-dessous » ; il n'y a plus de mention « À compléter ».
+   **Suite donnée :** Résolu : la ligne 39 de contexte.md dit désormais « La définition du chiffre d'affaires retenue par le groupe est écrite ci-dessous » ; aucun champ de règle n'y est plus laissé vide.
 10. **Précision numérique** : résidus `DOUBLE` de l'ordre de 1e−10 à 1e−8 € ; nuls au centime. Les écarts base/CSV ne doivent pas être présentés comme des écarts métier.
 
 **La vérification**

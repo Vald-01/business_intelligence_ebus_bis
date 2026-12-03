@@ -100,7 +100,7 @@ Aucune commande `absente_ventes`. `max_annees_valides = 1` : chaque commande ret
 | organique | 809 | 40 | 0,00 | 0,00 | 32 939,92 | 32 939,92 | non calculable (coût nul) | 0,00 |
 | paid_search | 1 207 | 70 | 25 732,95 | 1 452,56 | 39 218,95 | 13 486,00 | 0,52 | 22,63 |
 | social | 696 | 48 | 2 350,43 | 155,88 | 19 736,17 | 17 385,74 | 7,40 | 3,63 |
-| **TOTAL** | **4 470** | **258** | **32 026,02** | **1 775,36** | **197 266,73** | **165 240,71** | **5,16** | **7,60** |
+| **TOTAL** | **4 470** | **258** | **32 026,02** | **1 775,36** | **197 266,73** | **165 240,71** | **5,16** (indicatif seulement, non conforme à la règle de contexte.md, qui calcule ce ratio par source ; non utilisé dans le rapport — voir le ratio des seules sources payantes, 3,23 (q08, E03)) | **7,60** |
 
 Le CA, les remboursements, le coût des ventes et les frais de traitement par source ne changent pas : les commandes exclues n'avaient aucune vente retenue. Total : CA avant retours 874 240,16 € ; remboursements 82 380,18 € ; CA net 791 859,98 € ; coût des ventes 589 067,69 € ; frais de traitement 5 525,56 €, soit les témoins de q02/q04.
 
@@ -145,7 +145,7 @@ L'ancienne version classait aussi les **258 commandes entièrement annulées à 
 | Marge après tous effets des retours | 197 266,73 € | 197 266,73 € | 0,00 € |
 | **Coût d'acquisition total** | **32 265,51 €** | **32 026,02 €** | **−239,49 €** |
 | **Résultat après acquisition** | **165 001,22 €** | **165 240,71 €** | **+239,49 €** |
-| Résultat par euro d'acquisition | 5,11 | 5,16 | +0,05 |
+| Résultat par euro d'acquisition, toutes sources mêlées (indicatif seulement, non conforme à la règle de contexte.md, qui calcule ce ratio par source ; non utilisé dans le rapport — voir le ratio des seules sources payantes, 3,23 (q08, E03)) | 5,11 | 5,16 | +0,05 |
 
 Les −239,49 € se décomposent ainsi : 92,11 € de commandes à date impossible + 147,38 € de commandes hors période. La marge ne change pas, car ces commandes n'avaient aucune vente retenue.
 
@@ -173,7 +173,7 @@ Par année, l'écart est exactement le coût des commandes annulées à date val
 
 **La lecture**
 
-- Le résultat après acquisition est de **165 240,71 €** pour 32 026,02 € de coût, soit 5,16 € de résultat par euro d'acquisition. La correction l'améliore de 239,49 €, car le coût des 30 commandes sans date valide dans la période est désormais signalé à part.
+- Le résultat après acquisition est de **165 240,71 €** pour 32 026,02 € de coût, soit 5,16 € de résultat par euro d'acquisition (indicatif seulement, non conforme à la règle de contexte.md, qui calcule ce ratio par source ; non utilisé dans le rapport — voir le ratio des seules sources payantes, 3,23 (q08, E03)). La correction l'améliore de 239,49 €, car le coût des 30 commandes sans date valide dans la période est désormais signalé à part.
 - `paid_search` porte l'essentiel de la correction (+221,91 €), mais reste la source la moins rentable par euro dépensé (0,52). `email` reste la plus rentable (430,73 €/€) pour un coût quasi nul.
 - Les 258 commandes entièrement annulées coûtent 1 775,36 €, sans CA. Elles sont désormais comptées de façon cohérente dans le total, par source et par année.
 - Base et CSV donnent les mêmes chiffres au centime, sur chaque source, chaque source × année et le total (`XK01`–`XK03` : `egal_au_centime = true` partout).
@@ -194,13 +194,13 @@ Par année, l'écart est exactement le coût des commandes annulées à date val
 
 - SIG02 / SIG03 — Date de référence : la date de `ventes` est utilisée, comme le veut la règle. 128 commandes ont une date `acquisition.date_key` différente ; 98 commandes ont plusieurs `date_key` dans `ventes`.
 
-  **Suite donnée :** Tranché pour la date : « utiliser la date de la commande dans ventes », contexte.md, « Les règles du métier », « Période » (l. 68). Non tranché : le cas des commandes à plusieurs dates (98) n'est pas écrit dans contexte.md ; interprétation appliquée : retenue si au moins une ligne a une date valide.
+  **Suite donnée :** Tranché : la date de référence est celle de ventes, contexte.md, « Les règles du métier », « Période » (l. 68) ; les commandes à plusieurs dates suivent la règle « Commandes à plusieurs dates ou mêlant lignes valides et exclues », contexte.md, « Les règles du métier » (l. 70) : retenues si au moins une ligne a une date valide dans la période.
 - SIG04 — 91 commandes mêlent des lignes retenues et des lignes à date exclue. Elles sont **retenues** (au moins une date valide), et leur coût de 720,49 € est compté une fois. Les 8 501,08 € de CA de leurs lignes à date exclue ne sont pas dans le CA, conformément à q02.
 
-  **Suite donnée :** Non tranché : aucune règle dans contexte.md pour les commandes mêlant dates valides et dates exclues ; interprétation appliquée (retenue, coût compté une fois), à écrire dans contexte.md, « Les règles du métier » si le groupe la valide.
+  **Suite donnée :** Tranché : règles appliquées ligne par ligne, commande retenue et coût d'acquisition compté une seule fois, en entier, contexte.md, « Les règles du métier », « Commandes à plusieurs dates ou mêlant lignes valides et exclues » (l. 70).
 - SIG07 / SIG08 — On ne sait pas si les lignes annulées ont été encaissées, ni si le coût d'acquisition d'une commande annulée est remboursable (`contexte.md`, « Ce que nous ne savons pas »). La règle « coût compté » est appliquée telle quelle.
 
-  **Suite donnée :** Laissé ouvert, et écrit comme tel dans contexte.md, « Ce que nous ne savons pas » (l. 84 et l. 87) ; la règle « coût compté » est appliquée (contexte.md, « Les règles du métier », l. 67).
+  **Suite donnée :** Laissé ouvert, et écrit comme tel dans contexte.md, « Ce que nous ne savons pas » (l. 87 et l. 90) ; la règle « coût compté » est appliquée (contexte.md, « Les règles du métier », l. 67).
 - SIG09 — Remboursements et frais hors périmètre (1 077,43 € et 79,38 €) : signalés, non déduits.
 
   **Suite donnée :** Tranché : seuls les remboursements et frais des ventes retenues sont déduits, contexte.md, « Les règles du métier » (l. 56 et l. 63).

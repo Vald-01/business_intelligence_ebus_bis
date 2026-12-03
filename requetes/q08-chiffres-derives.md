@@ -236,7 +236,7 @@ Une vente datée après le 2026-01-18 − 21 jours = 2025-12-28 n'a pas encore e
 |---|---|---:|---:|---:|
 | Sources sans coût | direct, organique | 0,00 € | **61 747,03 €** | non calculable |
 | **Sources payantes** | affiliation, email, paid_search, social | 32 026,02 € | 103 493,68 € | **3,23** |
-| Total | 6 sources | 32 026,02 € | 165 240,71 € | 5,16 |
+| Total | 6 sources | 32 026,02 € | 165 240,71 € | 5,16 (indicatif seulement, non conforme à la règle de contexte.md, qui calcule ce ratio par source ; non utilisé dans le rapport — voir le ratio des seules sources payantes, 3,23 (E03 ci-dessus)) |
 
 ### C — Ordinateurs : lignes de vente retenues par année (`E04`)
 
@@ -248,7 +248,7 @@ Une vente datée après le 2026-01-18 − 21 jours = 2025-12-28 n'a pas encore e
 
 **La lecture**
 - **A.** Le risque sur le CA net 2025 est **limité mais réel** : seuls 8 644,98 € de CA avant retours (1,81 % du CA avant retours 2025) ont une fenêtre de retour encore ouverte. Leur taux de remboursement observé (3,25 %) est nettement sous celui du reste de 2025 (9,73 %), ce qui confirme que des retours manquent probablement. Le CA net 2025 (432 637,63 €) et la hausse de +20,4 % peuvent donc encore baisser légèrement. Ces chiffres ne permettent pas de dire de combien : aucune estimation n'est faite ici.
-- **B.** Les sources sans coût (direct et organique) apportent 61 747,03 € du résultat après acquisition. Calculé sur les seules sources payantes, le résultat par euro est de **3,23**, et non 5,16 : ce dernier chiffre mêle des sources qui ne coûtent rien.
+- **B.** Les sources sans coût (direct et organique) apportent 61 747,03 € du résultat après acquisition. Calculé sur les seules sources payantes, le résultat par euro est de **3,23**, et non 5,16 (indicatif seulement, non conforme à la règle de contexte.md, qui calcule ce ratio par source ; non utilisé dans le rapport — voir le ratio des seules sources payantes, 3,23 (E03 ci-dessus)) : ce dernier chiffre mêle des sources qui ne coûtent rien.
 - **C.** Le taux de remboursement des Ordinateurs repose sur 28 lignes de vente en 2024 et 52 en 2025, soit 5 et 9 retours. Il reste proche d'une année à l'autre (20,92 % puis 18,62 %), mais chaque retour pèse lourd : un suivi trimestriel serait très instable.
 
 **La vérification**
@@ -258,7 +258,9 @@ Une vente datée après le 2026-01-18 − 21 jours = 2025-12-28 n'a pas encore e
 
 **L'impact** — Aucune correction de chiffre publié. Trois précisions à reporter dans le rapport :
 - le CA net 2025 et sa hausse de +20,4 % sont provisoires pour 8 644,98 € de CA avant retours (ventes du 29 au 31 décembre 2025) ;
-- le résultat par euro des sources payantes est de 3,23, et non 5,16 ;
+- le résultat par euro des sources payantes est de 3,23, et non 5,16 (indicatif seulement, non conforme à la règle de contexte.md, qui calcule ce ratio par source ; non utilisé dans le rapport — voir le ratio des seules sources payantes, 3,23 (E03 ci-dessus)) ;
 - le taux de remboursement des Ordinateurs repose sur 28 puis 52 lignes de vente.
 
 **Limite** — Le délai maximum de 21 jours est celui **observé** dans les données. Rien ne garantit qu'un retour plus tardif soit impossible, et on ne sait pas jusqu'à quelle date le fichier `retours` a été extrait. Le 2026-01-18 est seulement la date du dernier retour présent.
+
+**Suite donnée :** Laissé ouvert, et écrit comme tel dans contexte.md, « Ce que nous ne savons pas » (l. 93).

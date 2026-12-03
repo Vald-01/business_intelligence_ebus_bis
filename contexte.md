@@ -67,6 +67,9 @@ Les fichiers se joignent par `commande_id`, `vente_id`, `date_key`, `client_key`
      - Commandes entièrement annulées : leur coût est compté, avec un CA et une marge de zéro.
      - Période : utiliser la date de la commande dans ventes. Les commandes sans date de vente valide dans la période sont exclues, et leur coût est signalé à part.
      - Sources : normaliser avec lower(trim(source)).
+     - Commandes à plusieurs dates ou mêlant lignes valides et exclues : les règles de statut et de période s'appliquent ligne par ligne, et seules les lignes livrées à date valide entrent dans le CA et la marge. La commande est retenue si au moins une de ses lignes dédoublonnées a une date valide dans la période, quel que soit son statut ; son coût d'acquisition est alors compté une seule fois, en entier, et rattaché à l'année de ses lignes à date valide (q05).
+- **Taux de conversion (trafic.csv) :** les calculer sur les sommes de la période (par exemple total des commandes ÷ total des visites), pas comme la moyenne des taux mensuels. Même règle pour les taux visite → panier et panier → commande (q06).
+- **Catégorie « la plus touchée » par les retours :** celle dont les remboursements liés aux ventes retenues représentent la plus grande part de son propre CA avant retours (q07).
 
 ## Ce que nous avons appris sur les données (règles et méthode)
 
@@ -85,3 +88,6 @@ Avec cette règle, montant_vente = montant_brut × (1 − remise normalisée), �
 - Certaines ventes à date impossible appartiennent peut-être à la période 2024-2025.
 - Les colonnes de retours.csv ne disent pas si les articles retournés sont remis en stock ou revendus. La marge après retours peut donc être sous-estimée.
 - Nous ne savons pas si le coût d'acquisition d'une commande annulée peut être remboursé.
+- Les commandes de trafic.csv incluent peut-être les commandes annulées : on ne les compare donc pas au CA (q06).
+- Les taux du tunnel de trafic.csv sont presque identiques d'un mois à l'autre et ressemblent à des chiffres générés, pas à des mesures (q06).
+- Le délai de retour de 21 jours est le maximum observé, pas une règle connue : des retours des ventes de fin décembre 2025 peuvent encore manquer (q08).
