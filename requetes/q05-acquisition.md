@@ -1,13 +1,437 @@
-# Q05 — Les sources d’acquisition dégagent 165 001,22 € après coût, sans écart base/CSV au centime
+# Q05 — Les sources d'acquisition dégagent 165 240,71 € après coût, une fois retirées les 30 commandes sans date de vente valide (239,49 €)
 
-**Source** — Traces d’exécution fournies par l’analyste ; comparaison base/CSV intégrée dans ce fichier unique, sans fichier séparé. Commandes réellement utilisées : base `duckdb -readonly donnees/pixelshope_ia.duckdb -c "<SQL>"` ; CSV `duckdb -c "<SQL>"` ; comparaisons `X01`–`X03` exécutées avec la base `-readonly` en une requête qui lit aussi les CSV. Aucune écriture, aucune erreur SQL, aucun chiffre inventé. Convention d’écart : **CSV − base** ; résidus `DOUBLE`, nuls au centime. 33 blocs au total : `M01` est le bloc principal, les 32 autres sont en annexe.
+**Source** — `[base]` et `[CSV]`, comparaison intégrée dans ce fichier. Commandes réellement utilisées : base `duckdb -readonly -markdown donnees/pixelshope_ia.duckdb < requete.sql` ; CSV `duckdb -markdown < requete.sql` ; comparaisons `XK01`–`XK03` : une seule requête `-readonly` qui lit la base et les CSV. Aucune écriture dans `donnees/` (`git status donnees/` vide après exécution). Convention d'écart : **CSV − base** pour les comparaisons, **après − avant** pour la correction. Les blocs corrigés (`K00`–`K03`, `CK00`–`CK03`, `XK01`–`XK03`) sont en annexe A. Les blocs de la version précédente (`M01`, `P01`–`XK`…) restent en annexe B pour la traçabilité.
 
-**La question** — Par source, au total et par année, quelle est la rentabilité des sources d’acquisition, et les chiffres sont-ils identiques en base et en CSV ?
+**La question** — Pour chaque source, au total et par année, quelle est la rentabilité des sources d'acquisition, une fois appliquée la règle de période (`contexte.md`) ? Et les chiffres sont-ils identiques en base et en CSV ?
 
-**La requête** — Bloc principal `M01` (base, rentabilité par source). Décimales brutes conservées ci-dessous.
+**Règle appliquée** (`contexte.md`, section Acquisition) :
+
+- « Période : utiliser la date de la commande dans ventes. Les commandes sans date de vente valide dans la période sont exclues, et leur coût est signalé à part. »
+- « Commandes entièrement annulées : leur coût est compté, avec un CA et une marge de zéro. »
+
+Traduction dans la requête : une commande est **retenue** si au moins une de ses lignes de ventes dédoublonnées a une date valide du 2024-01-01 au 2025-12-31, **quel que soit son statut**. Les commandes dont toutes les lignes ont une date impossible ou hors période sont **exclues** : leur coût est retiré du coût d'acquisition et signalé à part. Les commandes entièrement annulées à date valide restent dans le coût, avec un CA et une marge de 0. L'année d'une commande est celle de ses lignes à date valide (`K00` : aucune commande n'a de lignes valides sur deux années).
+
+**La requête** — Bloc principal `K01` (base, par source, corrigé). Le CTE commun à tous les blocs `K` est reproduit en entier.
 
 ```sql
--- M01 [base]
+-- K01 [base]
+WITH raw AS (SELECT *, TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE) AS mv FROM ventes),
+d AS (SELECT DISTINCT * FROM raw),
+f AS (SELECT *, (strip_accents(lower(trim(statut)))='livree') AS is_livree,
+        TRY_STRPTIME(CAST(date_key AS VARCHAR),'%Y%m%d') AS dt FROM d),
+fv AS (SELECT *, (dt IS NOT NULL AND dt BETWEEN DATE '2024-01-01' AND DATE '2025-12-31') AS date_valide FROM f),
+ret AS (SELECT vente_id, sum(montant_rembourse) AS remb, sum(cout_traitement) AS cout_trait
+        FROM retours GROUP BY vente_id),
+v AS (SELECT * FROM fv WHERE is_livree AND date_valide),
+vl AS (SELECT v.*, COALESCE(ret.remb,0) AS remb, COALESCE(ret.cout_trait,0) AS cout_trait
+       FROM v LEFT JOIN ret ON v.vente_id = ret.vente_id),
+-- ventes retenues regroupées par commande AVANT la jointure avec acquisition
+cmd AS (SELECT commande_id, count(*) AS nb_lignes, sum(mv) AS ca_avant, sum(remb) AS remboursements,
+          sum(cout_total) AS cout_total, sum(cout_trait) AS cout_traitement,
+          sum(mv - cout_total - remb - cout_trait) AS marge_apres
+        FROM vl GROUP BY 1),
+-- périmètre de date par commande, tous statuts confondus
+cdate AS (SELECT commande_id,
+            count(*) FILTER (WHERE date_valide) AS n_lignes_date_valide,
+            count(*) FILTER (WHERE dt IS NULL) AS n_lignes_date_impossible,
+            count(*) FILTER (WHERE dt IS NOT NULL AND NOT date_valide) AS n_lignes_hors_periode,
+            count(DISTINCT year(dt)) FILTER (WHERE date_valide) AS n_annees_valides,
+            min(year(dt)) FILTER (WHERE date_valide) AS annee
+          FROM fv GROUP BY 1),
+acq AS (SELECT a.commande_id, lower(trim(a.source)) AS source_norm, a.cout_acquisition, cd.annee, cd.n_annees_valides,
+          CASE WHEN COALESCE(cd.n_lignes_date_valide,0) > 0 THEN 'retenue'
+               WHEN cd.commande_id IS NULL THEN 'absente_ventes'
+               WHEN cd.n_lignes_date_impossible > 0 THEN 'exclue_date_impossible'
+               ELSE 'exclue_hors_periode' END AS perimetre
+        FROM acquisition a LEFT JOIN cdate cd ON a.commande_id = cd.commande_id),
+k AS (SELECT a.*, c.commande_id IS NOT NULL AS a_vente_retenue,
+        COALESCE(c.nb_lignes,0) AS nb_lignes, COALESCE(c.ca_avant,0) AS ca_avant,
+        COALESCE(c.remboursements,0) AS remboursements, COALESCE(c.cout_total,0) AS cout_total,
+        COALESCE(c.cout_traitement,0) AS cout_traitement, COALESCE(c.marge_apres,0) AS marge_apres
+      FROM acq a LEFT JOIN cmd c ON a.commande_id = c.commande_id)
+SELECT source_norm,
+  count(*) AS n_commandes_retenues,
+  count(*) FILTER (WHERE a_vente_retenue) AS n_commandes_avec_vente_retenue,
+  count(*) FILTER (WHERE NOT a_vente_retenue) AS n_commandes_annulees_date_valide,
+  sum(nb_lignes) AS nb_lignes, sum(ca_avant) AS ca_avant, sum(remboursements) AS remboursements,
+  sum(ca_avant) - sum(remboursements) AS ca_net, sum(cout_total) AS cout_total_ventes,
+  sum(cout_traitement) AS frais_traitement, sum(marge_apres) AS marge_apres_tous,
+  sum(cout_acquisition) AS cout_acquisition,
+  sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue) AS dont_cout_annulees,
+  sum(marge_apres) - sum(cout_acquisition) AS resultat_apres_acq,
+  (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0) AS resultat_par_euro,
+  sum(cout_acquisition) / NULLIF(count(*) FILTER (WHERE a_vente_retenue),0) AS cout_acq_par_cmd_avec_vente
+FROM k WHERE perimetre = 'retenue' GROUP BY 1
+UNION ALL
+SELECT 'TOTAL', count(*), count(*) FILTER (WHERE a_vente_retenue), count(*) FILTER (WHERE NOT a_vente_retenue),
+  sum(nb_lignes), sum(ca_avant), sum(remboursements), sum(ca_avant) - sum(remboursements), sum(cout_total),
+  sum(cout_traitement), sum(marge_apres), sum(cout_acquisition),
+  sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue), sum(marge_apres) - sum(cout_acquisition),
+  (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0),
+  sum(cout_acquisition) / NULLIF(count(*) FILTER (WHERE a_vente_retenue),0)
+FROM k WHERE perimetre = 'retenue' ORDER BY 1;
+```
+
+**Le résultat**
+
+Montants en €, arrondis à 2 décimales. Les décimales brutes sont dans l'annexe A.
+
+### Périmètre des commandes (`K00` / `CK00`)
+
+| Périmètre | Commandes | Coût d'acquisition | Lignes retenues | Marge après tous effets | Traitement |
+|---|---:|---:|---:|---:|---|
+| Retenue, avec vente livrée à date valide | 4 212 | 30 250,66 | 7 998 | 197 266,73 | compté |
+| Retenue, entièrement annulée à date valide | 258 | 1 775,36 | 0 | 0,00 | compté (CA et marge = 0) |
+| **Retenues** | **4 470** | **32 026,02** | **7 998** | **197 266,73** | |
+| Exclue : date impossible uniquement | 16 | 92,11 | 0 | 0,00 | **signalé à part** |
+| Exclue : hors période uniquement | 14 | 147,38 | 0 | 0,00 | **signalé à part** |
+| **Exclues** | **30** | **239,49** | 0 | 0,00 | |
+| Total `acquisition` | 4 500 | 32 265,51 | 7 998 | 197 266,73 | |
+
+Aucune commande `absente_ventes`. `max_annees_valides = 1` : chaque commande retenue appartient à une seule année.
+
+### Par source (`K01` / `CK01`)
+
+| Source | Commandes retenues | dont annulées à date valide | Coût d'acquisition | dont coût des annulées | Marge après tous effets des retours | Résultat après acquisition | Résultat par euro d'acquisition | Coût par commande avec vente retenue |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| affiliation | 242 | 13 | 3 791,46 | 158,33 | 11 295,71 | 7 504,25 | 1,98 | 16,56 |
+| direct | 650 | 40 | 0,00 | 0,00 | 28 807,11 | 28 807,11 | non calculable (coût nul) | 0,00 |
+| email | 866 | 47 | 151,18 | 8,59 | 65 268,87 | 65 117,69 | 430,73 | 0,18 |
+| organique | 809 | 40 | 0,00 | 0,00 | 32 939,92 | 32 939,92 | non calculable (coût nul) | 0,00 |
+| paid_search | 1 207 | 70 | 25 732,95 | 1 452,56 | 39 218,95 | 13 486,00 | 0,52 | 22,63 |
+| social | 696 | 48 | 2 350,43 | 155,88 | 19 736,17 | 17 385,74 | 7,40 | 3,63 |
+| **TOTAL** | **4 470** | **258** | **32 026,02** | **1 775,36** | **197 266,73** | **165 240,71** | **5,16** | **7,60** |
+
+Le CA, les remboursements, le coût des ventes et les frais de traitement par source ne changent pas : les commandes exclues n'avaient aucune vente retenue. Total : CA avant retours 874 240,16 € ; remboursements 82 380,18 € ; CA net 791 859,98 € ; coût des ventes 589 067,69 € ; frais de traitement 5 525,56 €, soit les témoins de q02/q04.
+
+### Par source et par année (`K02` / `CK02`)
+
+| Source | Année | Commandes retenues | dont annulées | Lignes | CA avant retours | Marge après tous effets | Coût d'acquisition | dont annulées | Résultat après acquisition | Résultat par euro |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| affiliation | 2024 | 108 | 5 | 187 | 21 202,29 | 5 967,48 | 1 787,57 | 86,77 | 4 179,91 | 2,34 |
+| affiliation | 2025 | 134 | 8 | 220 | 24 055,80 | 5 328,23 | 2 003,89 | 71,56 | 3 324,34 | 1,66 |
+| direct | 2024 | 295 | 23 | 562 | 68 274,76 | 12 789,13 | 0,00 | 0,00 | 12 789,13 | non calculable |
+| direct | 2025 | 355 | 17 | 674 | 80 543,73 | 16 017,98 | 0,00 | 0,00 | 16 017,98 | non calculable |
+| email | 2024 | 403 | 21 | 847 | 116 940,20 | 30 545,79 | 70,49 | 3,74 | 30 475,30 | 432,34 |
+| email | 2025 | 463 | 26 | 980 | 138 114,20 | 34 723,08 | 80,69 | 4,85 | 34 642,39 | 429,33 |
+| organique | 2024 | 382 | 18 | 670 | 67 419,40 | 15 262,51 | 0,00 | 0,00 | 15 262,51 | non calculable |
+| organique | 2025 | 427 | 22 | 777 | 80 743,84 | 17 677,41 | 0,00 | 0,00 | 17 677,41 | non calculable |
+| paid_search | 2024 | 550 | 29 | 901 | 85 037,15 | 17 926,47 | 11 913,70 | 616,99 | 6 012,77 | 0,50 |
+| paid_search | 2025 | 657 | 41 | 1 088 | 109 335,54 | 21 292,48 | 13 819,25 | 835,57 | 7 473,23 | 0,54 |
+| social | 2024 | 319 | 14 | 505 | 36 714,70 | 9 499,22 | 1 081,43 | 52,45 | 8 417,79 | 7,78 |
+| social | 2025 | 377 | 34 | 587 | 45 858,55 | 10 236,95 | 1 269,00 | 103,43 | 8 967,95 | 7,07 |
+| **TOTAL** | **2024** | **2 057** | **110** | **3 672** | **395 588,50** | **91 990,60** | **14 853,19** | **759,95** | **77 137,41** | **5,19** |
+| **TOTAL** | **2025** | **2 413** | **148** | **4 326** | **478 651,66** | **105 276,13** | **17 172,83** | **1 015,41** | **88 103,30** | **5,13** |
+
+Contrôle d'addition : 14 853,19 + 17 172,83 = 32 026,02 € de coût et 77 137,41 + 88 103,30 = 165 240,71 € de résultat, égaux au total `K01`. Par année, la marge après tous effets (91 990,60 € et 105 276,13 €) est identique à q04.
+
+### Résultat total (`K03` / `CK03`)
+
+**Résultat après acquisition = 197 266,73 € − 32 026,02 € = 165 240,71 €** sur 4 470 commandes retenues. Ce n'est **pas** le bénéfice de l'entreprise.
+
+Signalé à part, hors calcul : **30 commandes sans date de vente valide dans la période, 239,49 €** de coût d'acquisition (16 à date impossible, 92,11 € ; 14 hors période, 147,38 €).
+
+### Correction
+
+**Pourquoi.** La version précédente soustrayait le coût d'acquisition des **4 500** commandes du fichier `acquisition`, y compris les 30 commandes dont aucune ligne de vente n'a de date valide dans la période (signalement SIG13 de l'ancienne version). C'est contraire à la règle de `contexte.md` : « Les commandes sans date de vente valide dans la période sont exclues, et leur coût est signalé à part ». Ces 30 commandes n'ont ni CA ni marge dans la période. Garder leur coût revenait à imputer à 2024-2025 une dépense rattachée à une autre période, ou à une date inconnue.
+
+L'ancienne version classait aussi les **258 commandes entièrement annulées à date valide** (1 775,36 €) parmi les « coûts exclus ». Elle les gardait pourtant dans le résultat total, mais **pas** dans le tableau par année : celui-ci ne joignait que les commandes ayant une vente livrée retenue. Le tableau par année (30 250,66 € de coût) ne correspondait donc pas au total (32 265,51 €). La règle « Commandes entièrement annulées : leur coût est compté » impose de les garder partout. Elles sont désormais comptées dans le total, par source et par année (année de leurs lignes à date valide).
+
+**Avant / après — total** (`K03`, `CK03`, `XK03`)
+
+| Indicateur | Avant | Après | Écart (après − avant) |
+|---|---:|---:|---:|
+| Commandes dans le calcul | 4 500 | 4 470 | −30 |
+| Marge après tous effets des retours | 197 266,73 € | 197 266,73 € | 0,00 € |
+| **Coût d'acquisition total** | **32 265,51 €** | **32 026,02 €** | **−239,49 €** |
+| **Résultat après acquisition** | **165 001,22 €** | **165 240,71 €** | **+239,49 €** |
+| Résultat par euro d'acquisition | 5,11 | 5,16 | +0,05 |
+
+Les −239,49 € se décomposent ainsi : 92,11 € de commandes à date impossible + 147,38 € de commandes hors période. La marge ne change pas, car ces commandes n'avaient aucune vente retenue.
+
+**Avant / après — par source** (les sources sans commande exclue ne changent pas)
+
+| Source | Commandes exclues | Coût avant | Coût après | Résultat avant | Résultat après | Écart résultat |
+|---|---:|---:|---:|---:|---:|---:|
+| affiliation | 0 | 3 791,46 | 3 791,46 | 7 504,25 | 7 504,25 | 0,00 |
+| direct | 7 | 0,00 | 0,00 | 28 807,11 | 28 807,11 | 0,00 |
+| email | 3 | 151,68 | 151,18 | 65 117,19 | 65 117,69 | +0,50 |
+| organique | 3 | 0,00 | 0,00 | 32 939,92 | 32 939,92 | 0,00 |
+| paid_search | 10 | 25 954,86 | 25 732,95 | 13 264,09 | 13 486,00 | +221,91 |
+| social | 7 | 2 367,51 | 2 350,43 | 17 368,66 | 17 385,74 | +17,08 |
+| **Total** | **30** | **32 265,51** | **32 026,02** | **165 001,22** | **165 240,71** | **+239,49** |
+
+**Avant / après — par année** (avant = ancien `M02`, sans les commandes annulées)
+
+| Année | Coût avant | Coût après | Écart coût | Résultat avant | Résultat après | Écart résultat |
+|---|---:|---:|---:|---:|---:|---:|
+| 2024 | 14 093,24 | 14 853,19 | +759,95 | 77 897,36 | 77 137,41 | −759,95 |
+| 2025 | 16 157,42 | 17 172,83 | +1 015,41 | 89 118,71 | 88 103,30 | −1 015,41 |
+| Somme | 30 250,66 | 32 026,02 | +1 775,36 | 167 016,07 | 165 240,71 | −1 775,36 |
+
+Par année, l'écart est exactement le coût des commandes annulées à date valide, désormais comptées : 759,95 € en 2024 et 1 015,41 € en 2025. Les 30 commandes exclues n'étaient pas dans l'ancien tableau par année, qui ne retenait que les commandes avec une vente livrée. La somme des années est maintenant égale au total.
+
+**La lecture**
+
+- Le résultat après acquisition est de **165 240,71 €** pour 32 026,02 € de coût, soit 5,16 € de résultat par euro d'acquisition. La correction l'améliore de 239,49 €, car le coût des 30 commandes sans date valide dans la période est désormais signalé à part.
+- `paid_search` porte l'essentiel de la correction (+221,91 €), mais reste la source la moins rentable par euro dépensé (0,52). `email` reste la plus rentable (430,73 €/€) pour un coût quasi nul.
+- Les 258 commandes entièrement annulées coûtent 1 775,36 €, sans CA. Elles sont désormais comptées de façon cohérente dans le total, par source et par année.
+- Base et CSV donnent les mêmes chiffres au centime, sur chaque source, chaque source × année et le total (`XK01`–`XK03` : `egal_au_centime = true` partout).
+
+**La vérification**
+
+- **Base / CSV** : `XK01` (7 lignes), `XK02` (14 lignes) et `XK03` (5 lignes) donnent `d_n_commandes = 0`, `d_nb_lignes = 0` et des écarts de montant ≤ 4,7e−10 € (résidus `DOUBLE`), soit `egal_au_centime = true` sur toutes les lignes.
+- **Reproduction de l'« avant »** : `K03` recalcule l'ancien résultat sur les 4 500 commandes, à 165 001,22 € (32 265,51 € de coût), identique à l'ancienne version.
+- **Témoins q02/q04** : 7 998 lignes retenues, CA avant 874 240,16 €, CA net 791 859,98 €, marge après tous effets 197 266,73 € (2024 : 91 990,60 € ; 2025 : 105 276,13 €), retrouvés dans `K01` et `K02`.
+- **Partition** : 4 212 + 258 + 16 + 14 = 4 500 commandes ; 30 250,66 + 1 775,36 + 92,11 + 147,38 = 32 265,51 €. La partition est identique à l'ancien `P07`/`R01`.
+- **Additions** : somme des sources = TOTAL `K01` ; somme des années = TOTAL `K01` (32 026,02 € et 165 240,71 €).
+- **Année unique** : `max_annees_valides = 1` (`K00`), donc aucune commande n'est ventilée sur deux années.
+- **Source** : `donnees/` n'a pas été modifié (`git status --short donnees/` vide).
+
+**L'impact** — voir la section **Correction** ci-dessus : coût d'acquisition **32 265,51 € → 32 026,02 € (−239,49 €)** ; résultat après acquisition **165 001,22 € → 165 240,71 € (+239,49 €)** ; tableau par année réaligné sur le total (+1 775,36 € de coût des commandes annulées).
+
+**Signalements maintenus (règles non tranchées, sans arbitrage ajouté)**
+
+- SIG02 / SIG03 — Date de référence : la date de `ventes` est utilisée, comme le veut la règle. 128 commandes ont une date `acquisition.date_key` différente ; 98 commandes ont plusieurs `date_key` dans `ventes`.
+
+  **Suite donnée :** Tranché pour la date : « utiliser la date de la commande dans ventes », contexte.md, « Les règles du métier », « Période » (l. 68). Non tranché : le cas des commandes à plusieurs dates (98) n'est pas écrit dans contexte.md ; interprétation appliquée : retenue si au moins une ligne a une date valide.
+- SIG04 — 91 commandes mêlent des lignes retenues et des lignes à date exclue. Elles sont **retenues** (au moins une date valide), et leur coût de 720,49 € est compté une fois. Les 8 501,08 € de CA de leurs lignes à date exclue ne sont pas dans le CA, conformément à q02.
+
+  **Suite donnée :** Non tranché : aucune règle dans contexte.md pour les commandes mêlant dates valides et dates exclues ; interprétation appliquée (retenue, coût compté une fois), à écrire dans contexte.md, « Les règles du métier » si le groupe la valide.
+- SIG07 / SIG08 — On ne sait pas si les lignes annulées ont été encaissées, ni si le coût d'acquisition d'une commande annulée est remboursable (`contexte.md`, « Ce que nous ne savons pas »). La règle « coût compté » est appliquée telle quelle.
+
+  **Suite donnée :** Laissé ouvert, et écrit comme tel dans contexte.md, « Ce que nous ne savons pas » (l. 84 et l. 87) ; la règle « coût compté » est appliquée (contexte.md, « Les règles du métier », l. 67).
+- SIG09 — Remboursements et frais hors périmètre (1 077,43 € et 79,38 €) : signalés, non déduits.
+
+  **Suite donnée :** Tranché : seuls les remboursements et frais des ventes retenues sont déduits, contexte.md, « Les règles du métier » (l. 56 et l. 63).
+- SIG13 — **Résolu par cette correction** : le coût des 30 commandes sans date valide n'est plus soustrait du résultat.
+
+  **Suite donnée :** Tranché : contexte.md, « Les règles du métier », « Période » (l. 68) ; correction appliquée dans ce fichier (section « Correction »).
+
+---
+
+## Annexe A — blocs corrigés, SQL intégral et résultat brut
+
+Commandes : `[base]` = `duckdb -readonly -markdown donnees/pixelshope_ia.duckdb < bloc.sql` ; `[CSV]` = `duckdb -markdown < bloc.sql` ; `[base+CSV]` = `duckdb -readonly -markdown donnees/pixelshope_ia.duckdb < bloc.sql`. Les blocs `[CSV]` sont identiques aux blocs `[base]` à trois substitutions près : `ventes` → `'donnees/ventes.csv'`, `retours` → `'donnees/retours.csv'`, `acquisition` → `'donnees/acquisition.csv'`. Ils sont tout de même reproduits en entier.
+
+### K00 — [base] Périmètre des commandes
+
+```sql
+-- K00 [base]
+WITH raw AS (SELECT *, TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE) AS mv FROM ventes), d AS (SELECT DISTINCT * FROM raw), f AS (SELECT *, (strip_accents(lower(trim(statut)))='livree') AS is_livree, TRY_STRPTIME(CAST(date_key AS VARCHAR),'%Y%m%d') AS dt FROM d), fv AS (SELECT *, (dt IS NOT NULL AND dt BETWEEN DATE '2024-01-01' AND DATE '2025-12-31') AS date_valide FROM f), ret AS (SELECT vente_id, sum(montant_rembourse) AS remb, sum(cout_traitement) AS cout_trait FROM retours GROUP BY vente_id), v AS (SELECT * FROM fv WHERE is_livree AND date_valide), vl AS (SELECT v.*, COALESCE(ret.remb,0) AS remb, COALESCE(ret.cout_trait,0) AS cout_trait FROM v LEFT JOIN ret ON v.vente_id = ret.vente_id), cmd AS (SELECT commande_id, count(*) AS nb_lignes, sum(mv) AS ca_avant, sum(remb) AS remboursements, sum(cout_total) AS cout_total, sum(cout_trait) AS cout_traitement, sum(mv - cout_total - remb - cout_trait) AS marge_apres FROM vl GROUP BY 1), cdate AS (SELECT commande_id, count(*) FILTER (WHERE date_valide) AS n_lignes_date_valide, count(*) FILTER (WHERE dt IS NULL) AS n_lignes_date_impossible, count(*) FILTER (WHERE dt IS NOT NULL AND NOT date_valide) AS n_lignes_hors_periode, count(DISTINCT year(dt)) FILTER (WHERE date_valide) AS n_annees_valides, min(year(dt)) FILTER (WHERE date_valide) AS annee FROM fv GROUP BY 1), acq AS (SELECT a.commande_id, lower(trim(a.source)) AS source_norm, a.cout_acquisition, cd.annee, cd.n_annees_valides, CASE WHEN COALESCE(cd.n_lignes_date_valide,0) > 0 THEN 'retenue' WHEN cd.commande_id IS NULL THEN 'absente_ventes' WHEN cd.n_lignes_date_impossible > 0 THEN 'exclue_date_impossible' ELSE 'exclue_hors_periode' END AS perimetre FROM acquisition a LEFT JOIN cdate cd ON a.commande_id = cd.commande_id), k AS (SELECT a.*, c.commande_id IS NOT NULL AS a_vente_retenue, COALESCE(c.nb_lignes,0) AS nb_lignes, COALESCE(c.ca_avant,0) AS ca_avant, COALESCE(c.remboursements,0) AS remboursements, COALESCE(c.cout_total,0) AS cout_total, COALESCE(c.cout_traitement,0) AS cout_traitement, COALESCE(c.marge_apres,0) AS marge_apres FROM acq a LEFT JOIN cmd c ON a.commande_id = c.commande_id) SELECT perimetre, a_vente_retenue, count(*) AS n_commandes, sum(cout_acquisition) AS cout_acquisition, sum(nb_lignes) AS nb_lignes_retenues, sum(marge_apres) AS marge_apres_tous, max(n_annees_valides) AS max_annees_valides FROM k GROUP BY ALL UNION ALL SELECT 'TOTAL', NULL, count(*), sum(cout_acquisition), sum(nb_lignes), sum(marge_apres), max(n_annees_valides) FROM k ORDER BY 1,2;
+```
+
+|       perimetre        | a_vente_retenue | n_commandes |  cout_acquisition  | nb_lignes_retenues |  marge_apres_tous  | max_annees_valides |
+|------------------------|-----------------|------------:|-------------------:|-------------------:|-------------------:|-------------------:|
+| TOTAL                  | NULL            | 4500        | 32265.509999999947 | 7998               | 197266.72999999995 | 1                  |
+| exclue_date_impossible | false           | 16          | 92.11              | 0                  | 0.0                | 0                  |
+| exclue_hors_periode    | false           | 14          | 147.38             | 0                  | 0.0                | 0                  |
+| retenue                | false           | 258         | 1775.3600000000001 | 0                  | 0.0                | 1                  |
+| retenue                | true            | 4212        | 30250.659999999938 | 7998               | 197266.72999999992 | 1                  |
+
+
+### K01 — [base] Par source
+
+```sql
+-- K01 [base]
+WITH raw AS (SELECT *, TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE) AS mv FROM ventes), d AS (SELECT DISTINCT * FROM raw), f AS (SELECT *, (strip_accents(lower(trim(statut)))='livree') AS is_livree, TRY_STRPTIME(CAST(date_key AS VARCHAR),'%Y%m%d') AS dt FROM d), fv AS (SELECT *, (dt IS NOT NULL AND dt BETWEEN DATE '2024-01-01' AND DATE '2025-12-31') AS date_valide FROM f), ret AS (SELECT vente_id, sum(montant_rembourse) AS remb, sum(cout_traitement) AS cout_trait FROM retours GROUP BY vente_id), v AS (SELECT * FROM fv WHERE is_livree AND date_valide), vl AS (SELECT v.*, COALESCE(ret.remb,0) AS remb, COALESCE(ret.cout_trait,0) AS cout_trait FROM v LEFT JOIN ret ON v.vente_id = ret.vente_id), cmd AS (SELECT commande_id, count(*) AS nb_lignes, sum(mv) AS ca_avant, sum(remb) AS remboursements, sum(cout_total) AS cout_total, sum(cout_trait) AS cout_traitement, sum(mv - cout_total - remb - cout_trait) AS marge_apres FROM vl GROUP BY 1), cdate AS (SELECT commande_id, count(*) FILTER (WHERE date_valide) AS n_lignes_date_valide, count(*) FILTER (WHERE dt IS NULL) AS n_lignes_date_impossible, count(*) FILTER (WHERE dt IS NOT NULL AND NOT date_valide) AS n_lignes_hors_periode, count(DISTINCT year(dt)) FILTER (WHERE date_valide) AS n_annees_valides, min(year(dt)) FILTER (WHERE date_valide) AS annee FROM fv GROUP BY 1), acq AS (SELECT a.commande_id, lower(trim(a.source)) AS source_norm, a.cout_acquisition, cd.annee, cd.n_annees_valides, CASE WHEN COALESCE(cd.n_lignes_date_valide,0) > 0 THEN 'retenue' WHEN cd.commande_id IS NULL THEN 'absente_ventes' WHEN cd.n_lignes_date_impossible > 0 THEN 'exclue_date_impossible' ELSE 'exclue_hors_periode' END AS perimetre FROM acquisition a LEFT JOIN cdate cd ON a.commande_id = cd.commande_id), k AS (SELECT a.*, c.commande_id IS NOT NULL AS a_vente_retenue, COALESCE(c.nb_lignes,0) AS nb_lignes, COALESCE(c.ca_avant,0) AS ca_avant, COALESCE(c.remboursements,0) AS remboursements, COALESCE(c.cout_total,0) AS cout_total, COALESCE(c.cout_traitement,0) AS cout_traitement, COALESCE(c.marge_apres,0) AS marge_apres FROM acq a LEFT JOIN cmd c ON a.commande_id = c.commande_id) SELECT source_norm, count(*) AS n_commandes_retenues, count(*) FILTER (WHERE a_vente_retenue) AS n_commandes_avec_vente_retenue, count(*) FILTER (WHERE NOT a_vente_retenue) AS n_commandes_annulees_date_valide, sum(nb_lignes) AS nb_lignes, sum(ca_avant) AS ca_avant, sum(remboursements) AS remboursements, sum(ca_avant) - sum(remboursements) AS ca_net, sum(cout_total) AS cout_total_ventes, sum(cout_traitement) AS frais_traitement, sum(marge_apres) AS marge_apres_tous, sum(cout_acquisition) AS cout_acquisition, sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue) AS dont_cout_annulees, sum(marge_apres) - sum(cout_acquisition) AS resultat_apres_acq, (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0) AS resultat_par_euro, sum(cout_acquisition) / NULLIF(count(*) FILTER (WHERE a_vente_retenue),0) AS cout_acq_par_cmd_avec_vente FROM k WHERE perimetre = 'retenue' GROUP BY 1 UNION ALL SELECT 'TOTAL', count(*), count(*) FILTER (WHERE a_vente_retenue), count(*) FILTER (WHERE NOT a_vente_retenue), sum(nb_lignes), sum(ca_avant), sum(remboursements), sum(ca_avant) - sum(remboursements), sum(cout_total), sum(cout_traitement), sum(marge_apres), sum(cout_acquisition), sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue), sum(marge_apres) - sum(cout_acquisition), (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0), sum(cout_acquisition) / NULLIF(count(*) FILTER (WHERE a_vente_retenue),0) FROM k WHERE perimetre = 'retenue' ORDER BY 1;
+```
+
+| source_norm | n_commandes_retenues | n_commandes_avec_vente_retenue | n_commandes_annulees_date_valide | nb_lignes |      ca_avant      |   remboursements   |       ca_net       | cout_total_ventes  |  frais_traitement  |  marge_apres_tous  |  cout_acquisition  | dont_cout_annulees | resultat_apres_acq | resultat_par_euro  | cout_acq_par_cmd_avec_vente |
+|-------------|---------------------:|-------------------------------:|---------------------------------:|----------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|----------------------------:|
+| TOTAL       | 4470                 | 4212                           | 258                              | 7998      | 874240.1599999991  | 82380.18           | 791859.979999999   | 589067.6900000011  | 5525.560000000001  | 197266.72999999986 | 32026.01999999996  | 1775.3600000000004 | 165240.7099999999  | 5.159576806609129  | 7.603518518518509           |
+| affiliation | 242                  | 229                            | 13                               | 407       | 45258.090000000004 | 3379.5600000000004 | 41878.530000000006 | 30344.510000000002 | 238.31000000000003 | 11295.710000000003 | 3791.460000000001  | 158.32999999999998 | 7504.250000000002  | 1.9792507371830377 | 16.556593886462885          |
+| direct      | 650                  | 610                            | 40                               | 1236      | 148818.48999999996 | 15496.77           | 133321.71999999997 | 103676.49999999997 | 838.1100000000001  | 28807.110000000008 | 0.0                | 0.0                | 28807.110000000008 | NULL               | 0.0                         |
+| email       | 866                  | 819                            | 47                               | 1827      | 255054.40000000002 | 15199.690000000002 | 239854.71000000002 | 173470.08000000002 | 1115.76            | 65268.870000000024 | 151.18             | 8.59               | 65117.690000000024 | 430.7295277153064  | 0.1845909645909646          |
+| organique   | 809                  | 769                            | 40                               | 1447      | 148163.24000000002 | 16001.12           | 132162.12000000002 | 98179.1            | 1043.1             | 32939.91999999999  | 0.0                | 0.0                | 32939.91999999999  | NULL               | 0.0                         |
+| paid_search | 1207                 | 1137                           | 70                               | 1989      | 194372.69000000012 | 23024.57           | 171348.1200000001  | 130640.78          | 1488.3899999999999 | 39218.95           | 25732.950000000004 | 1452.5599999999997 | 13485.999999999993 | 0.5240751643321108 | 22.63232189973615           |
+| social      | 696                  | 648                            | 48                               | 1092      | 82573.25000000006  | 9278.47            | 73294.78000000006  | 52756.71999999998  | 801.8899999999999  | 19736.17           | 2350.4300000000003 | 155.87999999999997 | 17385.739999999998 | 7.396833770841929  | 3.627206790123457           |
+
+
+### K02 — [base] Par source et par année
+
+```sql
+-- K02 [base]
+WITH raw AS (SELECT *, TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE) AS mv FROM ventes), d AS (SELECT DISTINCT * FROM raw), f AS (SELECT *, (strip_accents(lower(trim(statut)))='livree') AS is_livree, TRY_STRPTIME(CAST(date_key AS VARCHAR),'%Y%m%d') AS dt FROM d), fv AS (SELECT *, (dt IS NOT NULL AND dt BETWEEN DATE '2024-01-01' AND DATE '2025-12-31') AS date_valide FROM f), ret AS (SELECT vente_id, sum(montant_rembourse) AS remb, sum(cout_traitement) AS cout_trait FROM retours GROUP BY vente_id), v AS (SELECT * FROM fv WHERE is_livree AND date_valide), vl AS (SELECT v.*, COALESCE(ret.remb,0) AS remb, COALESCE(ret.cout_trait,0) AS cout_trait FROM v LEFT JOIN ret ON v.vente_id = ret.vente_id), cmd AS (SELECT commande_id, count(*) AS nb_lignes, sum(mv) AS ca_avant, sum(remb) AS remboursements, sum(cout_total) AS cout_total, sum(cout_trait) AS cout_traitement, sum(mv - cout_total - remb - cout_trait) AS marge_apres FROM vl GROUP BY 1), cdate AS (SELECT commande_id, count(*) FILTER (WHERE date_valide) AS n_lignes_date_valide, count(*) FILTER (WHERE dt IS NULL) AS n_lignes_date_impossible, count(*) FILTER (WHERE dt IS NOT NULL AND NOT date_valide) AS n_lignes_hors_periode, count(DISTINCT year(dt)) FILTER (WHERE date_valide) AS n_annees_valides, min(year(dt)) FILTER (WHERE date_valide) AS annee FROM fv GROUP BY 1), acq AS (SELECT a.commande_id, lower(trim(a.source)) AS source_norm, a.cout_acquisition, cd.annee, cd.n_annees_valides, CASE WHEN COALESCE(cd.n_lignes_date_valide,0) > 0 THEN 'retenue' WHEN cd.commande_id IS NULL THEN 'absente_ventes' WHEN cd.n_lignes_date_impossible > 0 THEN 'exclue_date_impossible' ELSE 'exclue_hors_periode' END AS perimetre FROM acquisition a LEFT JOIN cdate cd ON a.commande_id = cd.commande_id), k AS (SELECT a.*, c.commande_id IS NOT NULL AS a_vente_retenue, COALESCE(c.nb_lignes,0) AS nb_lignes, COALESCE(c.ca_avant,0) AS ca_avant, COALESCE(c.remboursements,0) AS remboursements, COALESCE(c.cout_total,0) AS cout_total, COALESCE(c.cout_traitement,0) AS cout_traitement, COALESCE(c.marge_apres,0) AS marge_apres FROM acq a LEFT JOIN cmd c ON a.commande_id = c.commande_id) SELECT source_norm, annee, count(*) AS n_commandes_retenues, count(*) FILTER (WHERE NOT a_vente_retenue) AS n_commandes_annulees_date_valide, sum(nb_lignes) AS nb_lignes, sum(ca_avant) AS ca_avant, sum(remboursements) AS remboursements, sum(cout_traitement) AS frais_traitement, sum(marge_apres) AS marge_apres_tous, sum(cout_acquisition) AS cout_acquisition, sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue) AS dont_cout_annulees, sum(marge_apres) - sum(cout_acquisition) AS resultat_apres_acq, (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0) AS resultat_par_euro FROM k WHERE perimetre = 'retenue' GROUP BY 1,2 UNION ALL SELECT 'TOTAL', annee, count(*), count(*) FILTER (WHERE NOT a_vente_retenue), sum(nb_lignes), sum(ca_avant), sum(remboursements), sum(cout_traitement), sum(marge_apres), sum(cout_acquisition), sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue), sum(marge_apres) - sum(cout_acquisition), (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0) FROM k WHERE perimetre = 'retenue' GROUP BY 2 ORDER BY 1,2;
+```
+
+| source_norm | annee | n_commandes_retenues | n_commandes_annulees_date_valide | nb_lignes |      ca_avant      |   remboursements   |  frais_traitement  |  marge_apres_tous  |  cout_acquisition  | dont_cout_annulees | resultat_apres_acq | resultat_par_euro  |
+|-------------|------:|---------------------:|---------------------------------:|----------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|
+| TOTAL       | 2024  | 2057                 | 110                              | 3672      | 395588.5000000003  | 36366.14999999999  | 2455.94            | 91990.60000000005  | 14853.189999999995 | 759.95             | 77137.41000000006  | 5.19332278116688   |
+| TOTAL       | 2025  | 2413                 | 148                              | 4326      | 478651.66          | 46014.03           | 3069.6200000000003 | 105276.13          | 17172.829999999998 | 1015.41            | 88103.3            | 5.130389108842283  |
+| affiliation | 2024  | 108                  | 5                                | 187       | 21202.29           | 1873.8899999999999 | 130.4              | 5967.4800000000005 | 1787.57            | 86.77000000000001  | 4179.910000000001  | 2.3383196182527124 |
+| affiliation | 2025  | 134                  | 8                                | 220       | 24055.8            | 1505.67            | 107.91             | 5328.23            | 2003.89            | 71.56000000000002  | 3324.3399999999992 | 1.6589433551741857 |
+| direct      | 2024  | 295                  | 23                               | 562       | 68274.76           | 6806.29            | 378.77             | 12789.130000000001 | 0.0                | 0.0                | 12789.130000000001 | NULL               |
+| direct      | 2025  | 355                  | 17                               | 674       | 80543.73           | 8690.480000000001  | 459.34000000000003 | 16017.979999999996 | 0.0                | 0.0                | 16017.979999999996 | NULL               |
+| email       | 2024  | 403                  | 21                               | 847       | 116940.19999999997 | 6115.94            | 451.28             | 30545.79           | 70.49000000000002  | 3.74               | 30475.3            | 432.3350829904949  |
+| email       | 2025  | 463                  | 26                               | 980       | 138114.2           | 9083.750000000002  | 664.48             | 34723.08000000001  | 80.69000000000001  | 4.8500000000000005 | 34642.39000000001  | 429.32693022679393 |
+| organique   | 2024  | 382                  | 18                               | 670       | 67419.39999999998  | 5852.519999999999  | 462.13             | 15262.509999999998 | 0.0                | 0.0                | 15262.509999999998 | NULL               |
+| organique   | 2025  | 427                  | 22                               | 777       | 80743.84           | 10148.599999999999 | 580.9700000000001  | 17677.410000000003 | 0.0                | 0.0                | 17677.410000000003 | NULL               |
+| paid_search | 2024  | 550                  | 29                               | 901       | 85037.15           | 11882.08           | 679.04             | 17926.469999999994 | 11913.7            | 616.99             | 6012.769999999993  | 0.5046937559280487 |
+| paid_search | 2025  | 657                  | 41                               | 1088      | 109335.53999999998 | 11142.49           | 809.3500000000001  | 21292.480000000003 | 13819.250000000002 | 835.57             | 7473.230000000001  | 0.5407840512328816 |
+| social      | 2024  | 319                  | 14                               | 505       | 36714.69999999999  | 3835.4300000000003 | 354.32000000000005 | 9499.219999999998  | 1081.4300000000003 | 52.449999999999996 | 8417.789999999997  | 7.783943482241102  |
+| social      | 2025  | 377                  | 34                               | 587       | 45858.55           | 5443.040000000001  | 447.56999999999994 | 10236.949999999997 | 1269.0             | 103.42999999999999 | 8967.949999999997  | 7.066942474389281  |
+
+
+### K03 — [base] Avant / après correction
+
+```sql
+-- K03 [base]
+WITH raw AS (SELECT *, TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE) AS mv FROM ventes), d AS (SELECT DISTINCT * FROM raw), f AS (SELECT *, (strip_accents(lower(trim(statut)))='livree') AS is_livree, TRY_STRPTIME(CAST(date_key AS VARCHAR),'%Y%m%d') AS dt FROM d), fv AS (SELECT *, (dt IS NOT NULL AND dt BETWEEN DATE '2024-01-01' AND DATE '2025-12-31') AS date_valide FROM f), ret AS (SELECT vente_id, sum(montant_rembourse) AS remb, sum(cout_traitement) AS cout_trait FROM retours GROUP BY vente_id), v AS (SELECT * FROM fv WHERE is_livree AND date_valide), vl AS (SELECT v.*, COALESCE(ret.remb,0) AS remb, COALESCE(ret.cout_trait,0) AS cout_trait FROM v LEFT JOIN ret ON v.vente_id = ret.vente_id), cmd AS (SELECT commande_id, count(*) AS nb_lignes, sum(mv) AS ca_avant, sum(remb) AS remboursements, sum(cout_total) AS cout_total, sum(cout_trait) AS cout_traitement, sum(mv - cout_total - remb - cout_trait) AS marge_apres FROM vl GROUP BY 1), cdate AS (SELECT commande_id, count(*) FILTER (WHERE date_valide) AS n_lignes_date_valide, count(*) FILTER (WHERE dt IS NULL) AS n_lignes_date_impossible, count(*) FILTER (WHERE dt IS NOT NULL AND NOT date_valide) AS n_lignes_hors_periode, count(DISTINCT year(dt)) FILTER (WHERE date_valide) AS n_annees_valides, min(year(dt)) FILTER (WHERE date_valide) AS annee FROM fv GROUP BY 1), acq AS (SELECT a.commande_id, lower(trim(a.source)) AS source_norm, a.cout_acquisition, cd.annee, cd.n_annees_valides, CASE WHEN COALESCE(cd.n_lignes_date_valide,0) > 0 THEN 'retenue' WHEN cd.commande_id IS NULL THEN 'absente_ventes' WHEN cd.n_lignes_date_impossible > 0 THEN 'exclue_date_impossible' ELSE 'exclue_hors_periode' END AS perimetre FROM acquisition a LEFT JOIN cdate cd ON a.commande_id = cd.commande_id), k AS (SELECT a.*, c.commande_id IS NOT NULL AS a_vente_retenue, COALESCE(c.nb_lignes,0) AS nb_lignes, COALESCE(c.ca_avant,0) AS ca_avant, COALESCE(c.remboursements,0) AS remboursements, COALESCE(c.cout_total,0) AS cout_total, COALESCE(c.cout_traitement,0) AS cout_traitement, COALESCE(c.marge_apres,0) AS marge_apres FROM acq a LEFT JOIN cmd c ON a.commande_id = c.commande_id) SELECT 'avant (4 500 commandes)' AS version, count(*) AS n_commandes, sum(marge_apres) AS marge_apres_tous, sum(cout_acquisition) AS cout_acquisition, sum(marge_apres) - sum(cout_acquisition) AS resultat_apres_acq FROM k UNION ALL SELECT 'apres (date valide dans la periode)', count(*), sum(marge_apres), sum(cout_acquisition), sum(marge_apres) - sum(cout_acquisition) FROM k WHERE perimetre = 'retenue' UNION ALL SELECT 'ecart (apres - avant)', count(*) FILTER (WHERE perimetre = 'retenue') - count(*), sum(marge_apres) FILTER (WHERE perimetre = 'retenue') - sum(marge_apres), sum(cout_acquisition) FILTER (WHERE perimetre = 'retenue') - sum(cout_acquisition), (sum(marge_apres) FILTER (WHERE perimetre = 'retenue') - sum(cout_acquisition) FILTER (WHERE perimetre = 'retenue')) - (sum(marge_apres) - sum(cout_acquisition)) FROM k UNION ALL SELECT 'signale a part : ' || perimetre, count(*), sum(marge_apres), sum(cout_acquisition), NULL FROM k WHERE perimetre <> 'retenue' GROUP BY perimetre ORDER BY 1;
+```
+
+|                 version                 | n_commandes | marge_apres_tous  |  cout_acquisition  | resultat_apres_acq |
+|-----------------------------------------|------------:|------------------:|-------------------:|-------------------:|
+| apres (date valide dans la periode)     | 4470        | 197266.7299999999 | 32026.01999999994  | 165240.70999999996 |
+| avant (4 500 commandes)                 | 4500        | 197266.7299999999 | 32265.50999999994  | 165001.21999999994 |
+| ecart (apres - avant)                   | -30         | 0.0               | -239.4900000000016 | 239.4900000000198  |
+| signale a part : exclue_date_impossible | 16          | 0.0               | 92.11              | NULL               |
+| signale a part : exclue_hors_periode    | 14          | 0.0               | 147.38             | NULL               |
+
+
+### CK00 — [CSV] Périmètre des commandes
+
+```sql
+-- CK00 [CSV]
+WITH raw AS (SELECT *, TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE) AS mv FROM 'donnees/ventes.csv'), d AS (SELECT DISTINCT * FROM raw), f AS (SELECT *, (strip_accents(lower(trim(statut)))='livree') AS is_livree, TRY_STRPTIME(CAST(date_key AS VARCHAR),'%Y%m%d') AS dt FROM d), fv AS (SELECT *, (dt IS NOT NULL AND dt BETWEEN DATE '2024-01-01' AND DATE '2025-12-31') AS date_valide FROM f), ret AS (SELECT vente_id, sum(montant_rembourse) AS remb, sum(cout_traitement) AS cout_trait FROM 'donnees/retours.csv' GROUP BY vente_id), v AS (SELECT * FROM fv WHERE is_livree AND date_valide), vl AS (SELECT v.*, COALESCE(ret.remb,0) AS remb, COALESCE(ret.cout_trait,0) AS cout_trait FROM v LEFT JOIN ret ON v.vente_id = ret.vente_id), cmd AS (SELECT commande_id, count(*) AS nb_lignes, sum(mv) AS ca_avant, sum(remb) AS remboursements, sum(cout_total) AS cout_total, sum(cout_trait) AS cout_traitement, sum(mv - cout_total - remb - cout_trait) AS marge_apres FROM vl GROUP BY 1), cdate AS (SELECT commande_id, count(*) FILTER (WHERE date_valide) AS n_lignes_date_valide, count(*) FILTER (WHERE dt IS NULL) AS n_lignes_date_impossible, count(*) FILTER (WHERE dt IS NOT NULL AND NOT date_valide) AS n_lignes_hors_periode, count(DISTINCT year(dt)) FILTER (WHERE date_valide) AS n_annees_valides, min(year(dt)) FILTER (WHERE date_valide) AS annee FROM fv GROUP BY 1), acq AS (SELECT a.commande_id, lower(trim(a.source)) AS source_norm, a.cout_acquisition, cd.annee, cd.n_annees_valides, CASE WHEN COALESCE(cd.n_lignes_date_valide,0) > 0 THEN 'retenue' WHEN cd.commande_id IS NULL THEN 'absente_ventes' WHEN cd.n_lignes_date_impossible > 0 THEN 'exclue_date_impossible' ELSE 'exclue_hors_periode' END AS perimetre FROM 'donnees/acquisition.csv' a LEFT JOIN cdate cd ON a.commande_id = cd.commande_id), k AS (SELECT a.*, c.commande_id IS NOT NULL AS a_vente_retenue, COALESCE(c.nb_lignes,0) AS nb_lignes, COALESCE(c.ca_avant,0) AS ca_avant, COALESCE(c.remboursements,0) AS remboursements, COALESCE(c.cout_total,0) AS cout_total, COALESCE(c.cout_traitement,0) AS cout_traitement, COALESCE(c.marge_apres,0) AS marge_apres FROM acq a LEFT JOIN cmd c ON a.commande_id = c.commande_id) SELECT perimetre, a_vente_retenue, count(*) AS n_commandes, sum(cout_acquisition) AS cout_acquisition, sum(nb_lignes) AS nb_lignes_retenues, sum(marge_apres) AS marge_apres_tous, max(n_annees_valides) AS max_annees_valides FROM k GROUP BY ALL UNION ALL SELECT 'TOTAL', NULL, count(*), sum(cout_acquisition), sum(nb_lignes), sum(marge_apres), max(n_annees_valides) FROM k ORDER BY 1,2;
+```
+
+|       perimetre        | a_vente_retenue | n_commandes |  cout_acquisition  | nb_lignes_retenues |  marge_apres_tous  | max_annees_valides |
+|------------------------|-----------------|------------:|-------------------:|-------------------:|-------------------:|-------------------:|
+| TOTAL                  | NULL            | 4500        | 32265.509999999962 | 7998               | 197266.72999999978 | 1                  |
+| exclue_date_impossible | false           | 16          | 92.11000000000001  | 0                  | 0.0                | 0                  |
+| exclue_hors_periode    | false           | 14          | 147.38000000000002 | 0                  | 0.0                | 0                  |
+| retenue                | false           | 258         | 1775.3600000000001 | 0                  | 0.0                | 1                  |
+| retenue                | true            | 4212        | 30250.659999999978 | 7998               | 197266.72999999992 | 1                  |
+
+
+### CK01 — [CSV] Par source
+
+```sql
+-- CK01 [CSV]
+WITH raw AS (SELECT *, TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE) AS mv FROM 'donnees/ventes.csv'), d AS (SELECT DISTINCT * FROM raw), f AS (SELECT *, (strip_accents(lower(trim(statut)))='livree') AS is_livree, TRY_STRPTIME(CAST(date_key AS VARCHAR),'%Y%m%d') AS dt FROM d), fv AS (SELECT *, (dt IS NOT NULL AND dt BETWEEN DATE '2024-01-01' AND DATE '2025-12-31') AS date_valide FROM f), ret AS (SELECT vente_id, sum(montant_rembourse) AS remb, sum(cout_traitement) AS cout_trait FROM 'donnees/retours.csv' GROUP BY vente_id), v AS (SELECT * FROM fv WHERE is_livree AND date_valide), vl AS (SELECT v.*, COALESCE(ret.remb,0) AS remb, COALESCE(ret.cout_trait,0) AS cout_trait FROM v LEFT JOIN ret ON v.vente_id = ret.vente_id), cmd AS (SELECT commande_id, count(*) AS nb_lignes, sum(mv) AS ca_avant, sum(remb) AS remboursements, sum(cout_total) AS cout_total, sum(cout_trait) AS cout_traitement, sum(mv - cout_total - remb - cout_trait) AS marge_apres FROM vl GROUP BY 1), cdate AS (SELECT commande_id, count(*) FILTER (WHERE date_valide) AS n_lignes_date_valide, count(*) FILTER (WHERE dt IS NULL) AS n_lignes_date_impossible, count(*) FILTER (WHERE dt IS NOT NULL AND NOT date_valide) AS n_lignes_hors_periode, count(DISTINCT year(dt)) FILTER (WHERE date_valide) AS n_annees_valides, min(year(dt)) FILTER (WHERE date_valide) AS annee FROM fv GROUP BY 1), acq AS (SELECT a.commande_id, lower(trim(a.source)) AS source_norm, a.cout_acquisition, cd.annee, cd.n_annees_valides, CASE WHEN COALESCE(cd.n_lignes_date_valide,0) > 0 THEN 'retenue' WHEN cd.commande_id IS NULL THEN 'absente_ventes' WHEN cd.n_lignes_date_impossible > 0 THEN 'exclue_date_impossible' ELSE 'exclue_hors_periode' END AS perimetre FROM 'donnees/acquisition.csv' a LEFT JOIN cdate cd ON a.commande_id = cd.commande_id), k AS (SELECT a.*, c.commande_id IS NOT NULL AS a_vente_retenue, COALESCE(c.nb_lignes,0) AS nb_lignes, COALESCE(c.ca_avant,0) AS ca_avant, COALESCE(c.remboursements,0) AS remboursements, COALESCE(c.cout_total,0) AS cout_total, COALESCE(c.cout_traitement,0) AS cout_traitement, COALESCE(c.marge_apres,0) AS marge_apres FROM acq a LEFT JOIN cmd c ON a.commande_id = c.commande_id) SELECT source_norm, count(*) AS n_commandes_retenues, count(*) FILTER (WHERE a_vente_retenue) AS n_commandes_avec_vente_retenue, count(*) FILTER (WHERE NOT a_vente_retenue) AS n_commandes_annulees_date_valide, sum(nb_lignes) AS nb_lignes, sum(ca_avant) AS ca_avant, sum(remboursements) AS remboursements, sum(ca_avant) - sum(remboursements) AS ca_net, sum(cout_total) AS cout_total_ventes, sum(cout_traitement) AS frais_traitement, sum(marge_apres) AS marge_apres_tous, sum(cout_acquisition) AS cout_acquisition, sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue) AS dont_cout_annulees, sum(marge_apres) - sum(cout_acquisition) AS resultat_apres_acq, (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0) AS resultat_par_euro, sum(cout_acquisition) / NULLIF(count(*) FILTER (WHERE a_vente_retenue),0) AS cout_acq_par_cmd_avec_vente FROM k WHERE perimetre = 'retenue' GROUP BY 1 UNION ALL SELECT 'TOTAL', count(*), count(*) FILTER (WHERE a_vente_retenue), count(*) FILTER (WHERE NOT a_vente_retenue), sum(nb_lignes), sum(ca_avant), sum(remboursements), sum(ca_avant) - sum(remboursements), sum(cout_total), sum(cout_traitement), sum(marge_apres), sum(cout_acquisition), sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue), sum(marge_apres) - sum(cout_acquisition), (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0), sum(cout_acquisition) / NULLIF(count(*) FILTER (WHERE a_vente_retenue),0) FROM k WHERE perimetre = 'retenue' ORDER BY 1;
+```
+
+| source_norm | n_commandes_retenues | n_commandes_avec_vente_retenue | n_commandes_annulees_date_valide | nb_lignes |      ca_avant      |   remboursements   |       ca_net       | cout_total_ventes  |  frais_traitement  |  marge_apres_tous  |  cout_acquisition  | dont_cout_annulees | resultat_apres_acq | resultat_par_euro  | cout_acq_par_cmd_avec_vente |
+|-------------|---------------------:|-------------------------------:|---------------------------------:|----------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|----------------------------:|
+| TOTAL       | 4470                 | 4212                           | 258                              | 7998      | 874240.1600000001  | 82380.17999999998  | 791859.9800000002  | 589067.6900000016  | 5525.560000000002  | 197266.7299999998  | 32026.01999999997  | 1775.3600000000004 | 165240.70999999985 | 5.159576806609126  | 7.603518518518512           |
+| affiliation | 242                  | 229                            | 13                               | 407       | 45258.09           | 3379.56            | 41878.53           | 30344.510000000002 | 238.31             | 11295.71           | 3791.46            | 158.32999999999998 | 7504.249999999999  | 1.9792507371830375 | 16.55659388646288           |
+| direct      | 650                  | 610                            | 40                               | 1236      | 148818.49          | 15496.769999999999 | 133321.72          | 103676.5           | 838.11             | 28807.10999999999  | 0.0                | 0.0                | 28807.10999999999  | NULL               | 0.0                         |
+| email       | 866                  | 819                            | 47                               | 1827      | 255054.4           | 15199.689999999999 | 239854.71          | 173470.08000000002 | 1115.7600000000002 | 65268.870000000024 | 151.18             | 8.59               | 65117.690000000024 | 430.7295277153064  | 0.1845909645909646          |
+| organique   | 809                  | 769                            | 40                               | 1447      | 148163.24000000005 | 16001.12           | 132162.12000000005 | 98179.09999999998  | 1043.1             | 32939.92           | 0.0                | 0.0                | 32939.92           | NULL               | 0.0                         |
+| paid_search | 1207                 | 1137                           | 70                               | 1989      | 194372.68999999994 | 23024.57           | 171348.11999999994 | 130640.77999999993 | 1488.3899999999999 | 39218.95000000001  | 25732.949999999993 | 1452.5599999999997 | 13486.000000000018 | 0.524075164332112  | 22.63232189973614           |
+| social      | 696                  | 648                            | 48                               | 1092      | 82573.25           | 9278.47            | 73294.78           | 52756.71999999997  | 801.8900000000001  | 19736.17           | 2350.4300000000003 | 155.87999999999997 | 17385.739999999998 | 7.396833770841929  | 3.627206790123457           |
+
+
+### CK02 — [CSV] Par source et par année
+
+```sql
+-- CK02 [CSV]
+WITH raw AS (SELECT *, TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE) AS mv FROM 'donnees/ventes.csv'), d AS (SELECT DISTINCT * FROM raw), f AS (SELECT *, (strip_accents(lower(trim(statut)))='livree') AS is_livree, TRY_STRPTIME(CAST(date_key AS VARCHAR),'%Y%m%d') AS dt FROM d), fv AS (SELECT *, (dt IS NOT NULL AND dt BETWEEN DATE '2024-01-01' AND DATE '2025-12-31') AS date_valide FROM f), ret AS (SELECT vente_id, sum(montant_rembourse) AS remb, sum(cout_traitement) AS cout_trait FROM 'donnees/retours.csv' GROUP BY vente_id), v AS (SELECT * FROM fv WHERE is_livree AND date_valide), vl AS (SELECT v.*, COALESCE(ret.remb,0) AS remb, COALESCE(ret.cout_trait,0) AS cout_trait FROM v LEFT JOIN ret ON v.vente_id = ret.vente_id), cmd AS (SELECT commande_id, count(*) AS nb_lignes, sum(mv) AS ca_avant, sum(remb) AS remboursements, sum(cout_total) AS cout_total, sum(cout_trait) AS cout_traitement, sum(mv - cout_total - remb - cout_trait) AS marge_apres FROM vl GROUP BY 1), cdate AS (SELECT commande_id, count(*) FILTER (WHERE date_valide) AS n_lignes_date_valide, count(*) FILTER (WHERE dt IS NULL) AS n_lignes_date_impossible, count(*) FILTER (WHERE dt IS NOT NULL AND NOT date_valide) AS n_lignes_hors_periode, count(DISTINCT year(dt)) FILTER (WHERE date_valide) AS n_annees_valides, min(year(dt)) FILTER (WHERE date_valide) AS annee FROM fv GROUP BY 1), acq AS (SELECT a.commande_id, lower(trim(a.source)) AS source_norm, a.cout_acquisition, cd.annee, cd.n_annees_valides, CASE WHEN COALESCE(cd.n_lignes_date_valide,0) > 0 THEN 'retenue' WHEN cd.commande_id IS NULL THEN 'absente_ventes' WHEN cd.n_lignes_date_impossible > 0 THEN 'exclue_date_impossible' ELSE 'exclue_hors_periode' END AS perimetre FROM 'donnees/acquisition.csv' a LEFT JOIN cdate cd ON a.commande_id = cd.commande_id), k AS (SELECT a.*, c.commande_id IS NOT NULL AS a_vente_retenue, COALESCE(c.nb_lignes,0) AS nb_lignes, COALESCE(c.ca_avant,0) AS ca_avant, COALESCE(c.remboursements,0) AS remboursements, COALESCE(c.cout_total,0) AS cout_total, COALESCE(c.cout_traitement,0) AS cout_traitement, COALESCE(c.marge_apres,0) AS marge_apres FROM acq a LEFT JOIN cmd c ON a.commande_id = c.commande_id) SELECT source_norm, annee, count(*) AS n_commandes_retenues, count(*) FILTER (WHERE NOT a_vente_retenue) AS n_commandes_annulees_date_valide, sum(nb_lignes) AS nb_lignes, sum(ca_avant) AS ca_avant, sum(remboursements) AS remboursements, sum(cout_traitement) AS frais_traitement, sum(marge_apres) AS marge_apres_tous, sum(cout_acquisition) AS cout_acquisition, sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue) AS dont_cout_annulees, sum(marge_apres) - sum(cout_acquisition) AS resultat_apres_acq, (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0) AS resultat_par_euro FROM k WHERE perimetre = 'retenue' GROUP BY 1,2 UNION ALL SELECT 'TOTAL', annee, count(*), count(*) FILTER (WHERE NOT a_vente_retenue), sum(nb_lignes), sum(ca_avant), sum(remboursements), sum(cout_traitement), sum(marge_apres), sum(cout_acquisition), sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue), sum(marge_apres) - sum(cout_acquisition), (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0) FROM k WHERE perimetre = 'retenue' GROUP BY 2 ORDER BY 1,2;
+```
+
+| source_norm | annee | n_commandes_retenues | n_commandes_annulees_date_valide | nb_lignes |      ca_avant      |   remboursements   |  frais_traitement  |  marge_apres_tous  |  cout_acquisition  | dont_cout_annulees | resultat_apres_acq | resultat_par_euro  |
+|-------------|------:|---------------------:|---------------------------------:|----------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|-------------------:|
+| TOTAL       | 2024  | 2057                 | 110                              | 3672      | 395588.5000000002  | 36366.149999999994 | 2455.94            | 91990.60000000002  | 14853.18999999999  | 759.95             | 77137.41000000003  | 5.19332278116688   |
+| TOTAL       | 2025  | 2413                 | 148                              | 4326      | 478651.65999999986 | 46014.03           | 3069.62            | 105276.13000000003 | 17172.829999999987 | 1015.41            | 88103.30000000005  | 5.130389108842288  |
+| affiliation | 2024  | 108                  | 5                                | 187       | 21202.29           | 1873.8899999999999 | 130.4              | 5967.4800000000005 | 1787.5700000000002 | 86.77000000000001  | 4179.91            | 2.3383196182527115 |
+| affiliation | 2025  | 134                  | 8                                | 220       | 24055.8            | 1505.6700000000003 | 107.91             | 5328.23            | 2003.8900000000003 | 71.56000000000002  | 3324.3399999999992 | 1.6589433551741855 |
+| direct      | 2024  | 295                  | 23                               | 562       | 68274.76000000001  | 6806.29            | 378.7699999999999  | 12789.130000000001 | 0.0                | 0.0                | 12789.130000000001 | NULL               |
+| direct      | 2025  | 355                  | 17                               | 674       | 80543.73           | 8690.480000000001  | 459.34000000000003 | 16017.980000000003 | 0.0                | 0.0                | 16017.980000000003 | NULL               |
+| email       | 2024  | 403                  | 21                               | 847       | 116940.2           | 6115.9400000000005 | 451.28             | 30545.790000000008 | 70.49000000000001  | 3.74               | 30475.300000000007 | 432.33508299049515 |
+| email       | 2025  | 463                  | 26                               | 980       | 138114.19999999998 | 9083.750000000002  | 664.48             | 34723.08           | 80.69              | 4.8500000000000005 | 34642.39           | 429.32693022679393 |
+| organique   | 2024  | 382                  | 18                               | 670       | 67419.40000000001  | 5852.52            | 462.13             | 15262.509999999995 | 0.0                | 0.0                | 15262.509999999995 | NULL               |
+| organique   | 2025  | 427                  | 22                               | 777       | 80743.84000000001  | 10148.6            | 580.97             | 17677.410000000003 | 0.0                | 0.0                | 17677.410000000003 | NULL               |
+| paid_search | 2024  | 550                  | 29                               | 901       | 85037.14999999998  | 11882.08           | 679.0400000000001  | 17926.469999999994 | 11913.699999999997 | 616.99             | 6012.769999999997  | 0.5046937559280491 |
+| paid_search | 2025  | 657                  | 41                               | 1088      | 109335.53999999998 | 11142.49           | 809.3499999999999  | 21292.48000000001  | 13819.25           | 835.57             | 7473.2300000000105 | 0.5407840512328824 |
+| social      | 2024  | 319                  | 14                               | 505       | 36714.7            | 3835.4300000000003 | 354.31999999999994 | 9499.220000000001  | 1081.4300000000003 | 52.449999999999996 | 8417.79            | 7.7839434822411055 |
+| social      | 2025  | 377                  | 34                               | 587       | 45858.549999999996 | 5443.04            | 447.57             | 10236.95           | 1268.9999999999998 | 103.42999999999999 | 8967.95            | 7.066942474389284  |
+
+
+### CK03 — [CSV] Avant / après correction
+
+```sql
+-- CK03 [CSV]
+WITH raw AS (SELECT *, TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE) AS mv FROM 'donnees/ventes.csv'), d AS (SELECT DISTINCT * FROM raw), f AS (SELECT *, (strip_accents(lower(trim(statut)))='livree') AS is_livree, TRY_STRPTIME(CAST(date_key AS VARCHAR),'%Y%m%d') AS dt FROM d), fv AS (SELECT *, (dt IS NOT NULL AND dt BETWEEN DATE '2024-01-01' AND DATE '2025-12-31') AS date_valide FROM f), ret AS (SELECT vente_id, sum(montant_rembourse) AS remb, sum(cout_traitement) AS cout_trait FROM 'donnees/retours.csv' GROUP BY vente_id), v AS (SELECT * FROM fv WHERE is_livree AND date_valide), vl AS (SELECT v.*, COALESCE(ret.remb,0) AS remb, COALESCE(ret.cout_trait,0) AS cout_trait FROM v LEFT JOIN ret ON v.vente_id = ret.vente_id), cmd AS (SELECT commande_id, count(*) AS nb_lignes, sum(mv) AS ca_avant, sum(remb) AS remboursements, sum(cout_total) AS cout_total, sum(cout_trait) AS cout_traitement, sum(mv - cout_total - remb - cout_trait) AS marge_apres FROM vl GROUP BY 1), cdate AS (SELECT commande_id, count(*) FILTER (WHERE date_valide) AS n_lignes_date_valide, count(*) FILTER (WHERE dt IS NULL) AS n_lignes_date_impossible, count(*) FILTER (WHERE dt IS NOT NULL AND NOT date_valide) AS n_lignes_hors_periode, count(DISTINCT year(dt)) FILTER (WHERE date_valide) AS n_annees_valides, min(year(dt)) FILTER (WHERE date_valide) AS annee FROM fv GROUP BY 1), acq AS (SELECT a.commande_id, lower(trim(a.source)) AS source_norm, a.cout_acquisition, cd.annee, cd.n_annees_valides, CASE WHEN COALESCE(cd.n_lignes_date_valide,0) > 0 THEN 'retenue' WHEN cd.commande_id IS NULL THEN 'absente_ventes' WHEN cd.n_lignes_date_impossible > 0 THEN 'exclue_date_impossible' ELSE 'exclue_hors_periode' END AS perimetre FROM 'donnees/acquisition.csv' a LEFT JOIN cdate cd ON a.commande_id = cd.commande_id), k AS (SELECT a.*, c.commande_id IS NOT NULL AS a_vente_retenue, COALESCE(c.nb_lignes,0) AS nb_lignes, COALESCE(c.ca_avant,0) AS ca_avant, COALESCE(c.remboursements,0) AS remboursements, COALESCE(c.cout_total,0) AS cout_total, COALESCE(c.cout_traitement,0) AS cout_traitement, COALESCE(c.marge_apres,0) AS marge_apres FROM acq a LEFT JOIN cmd c ON a.commande_id = c.commande_id) SELECT 'avant (4 500 commandes)' AS version, count(*) AS n_commandes, sum(marge_apres) AS marge_apres_tous, sum(cout_acquisition) AS cout_acquisition, sum(marge_apres) - sum(cout_acquisition) AS resultat_apres_acq FROM k UNION ALL SELECT 'apres (date valide dans la periode)', count(*), sum(marge_apres), sum(cout_acquisition), sum(marge_apres) - sum(cout_acquisition) FROM k WHERE perimetre = 'retenue' UNION ALL SELECT 'ecart (apres - avant)', count(*) FILTER (WHERE perimetre = 'retenue') - count(*), sum(marge_apres) FILTER (WHERE perimetre = 'retenue') - sum(marge_apres), sum(cout_acquisition) FILTER (WHERE perimetre = 'retenue') - sum(cout_acquisition), (sum(marge_apres) FILTER (WHERE perimetre = 'retenue') - sum(cout_acquisition) FILTER (WHERE perimetre = 'retenue')) - (sum(marge_apres) - sum(cout_acquisition)) FROM k UNION ALL SELECT 'signale a part : ' || perimetre, count(*), sum(marge_apres), sum(cout_acquisition), NULL FROM k WHERE perimetre <> 'retenue' GROUP BY perimetre ORDER BY 1;
+```
+
+|                 version                 | n_commandes |  marge_apres_tous  |  cout_acquisition   | resultat_apres_acq |
+|-----------------------------------------|------------:|-------------------:|--------------------:|-------------------:|
+| apres (date valide dans la periode)     | 4470        | 197266.72999999986 | 32026.01999999998   | 165240.70999999988 |
+| avant (4 500 commandes)                 | 4500        | 197266.72999999986 | 32265.510000000002  | 165001.21999999986 |
+| ecart (apres - avant)                   | -30         | 0.0                | -239.48999999999432 | 239.4899999999907  |
+| signale a part : exclue_date_impossible | 16          | 0.0                | 92.11000000000001   | NULL               |
+| signale a part : exclue_hors_periode    | 14          | 0.0                | 147.38              | NULL               |
+
+
+### XK01 — [base+CSV] Comparaison par source (CSV − base)
+
+```sql
+-- XK01 [base+CSV]
+SELECT b.source_norm, c.n_commandes_retenues - b.n_commandes_retenues AS d_n_commandes, c.nb_lignes - b.nb_lignes AS d_nb_lignes, c.ca_avant - b.ca_avant AS d_ca_avant, c.marge_apres_tous - b.marge_apres_tous AS d_marge, c.cout_acquisition - b.cout_acquisition AS d_cout_acq, c.resultat_apres_acq - b.resultat_apres_acq AS d_resultat, c.resultat_par_euro - b.resultat_par_euro AS d_resultat_par_euro, round(b.resultat_apres_acq,2) = round(c.resultat_apres_acq,2) AND round(b.cout_acquisition,2) = round(c.cout_acquisition,2) AS egal_au_centime FROM (WITH raw AS (SELECT *, TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE) AS mv FROM ventes), d AS (SELECT DISTINCT * FROM raw), f AS (SELECT *, (strip_accents(lower(trim(statut)))='livree') AS is_livree, TRY_STRPTIME(CAST(date_key AS VARCHAR),'%Y%m%d') AS dt FROM d), fv AS (SELECT *, (dt IS NOT NULL AND dt BETWEEN DATE '2024-01-01' AND DATE '2025-12-31') AS date_valide FROM f), ret AS (SELECT vente_id, sum(montant_rembourse) AS remb, sum(cout_traitement) AS cout_trait FROM retours GROUP BY vente_id), v AS (SELECT * FROM fv WHERE is_livree AND date_valide), vl AS (SELECT v.*, COALESCE(ret.remb,0) AS remb, COALESCE(ret.cout_trait,0) AS cout_trait FROM v LEFT JOIN ret ON v.vente_id = ret.vente_id), cmd AS (SELECT commande_id, count(*) AS nb_lignes, sum(mv) AS ca_avant, sum(remb) AS remboursements, sum(cout_total) AS cout_total, sum(cout_trait) AS cout_traitement, sum(mv - cout_total - remb - cout_trait) AS marge_apres FROM vl GROUP BY 1), cdate AS (SELECT commande_id, count(*) FILTER (WHERE date_valide) AS n_lignes_date_valide, count(*) FILTER (WHERE dt IS NULL) AS n_lignes_date_impossible, count(*) FILTER (WHERE dt IS NOT NULL AND NOT date_valide) AS n_lignes_hors_periode, count(DISTINCT year(dt)) FILTER (WHERE date_valide) AS n_annees_valides, min(year(dt)) FILTER (WHERE date_valide) AS annee FROM fv GROUP BY 1), acq AS (SELECT a.commande_id, lower(trim(a.source)) AS source_norm, a.cout_acquisition, cd.annee, cd.n_annees_valides, CASE WHEN COALESCE(cd.n_lignes_date_valide,0) > 0 THEN 'retenue' WHEN cd.commande_id IS NULL THEN 'absente_ventes' WHEN cd.n_lignes_date_impossible > 0 THEN 'exclue_date_impossible' ELSE 'exclue_hors_periode' END AS perimetre FROM acquisition a LEFT JOIN cdate cd ON a.commande_id = cd.commande_id), k AS (SELECT a.*, c.commande_id IS NOT NULL AS a_vente_retenue, COALESCE(c.nb_lignes,0) AS nb_lignes, COALESCE(c.ca_avant,0) AS ca_avant, COALESCE(c.remboursements,0) AS remboursements, COALESCE(c.cout_total,0) AS cout_total, COALESCE(c.cout_traitement,0) AS cout_traitement, COALESCE(c.marge_apres,0) AS marge_apres FROM acq a LEFT JOIN cmd c ON a.commande_id = c.commande_id) SELECT source_norm, count(*) AS n_commandes_retenues, count(*) FILTER (WHERE a_vente_retenue) AS n_commandes_avec_vente_retenue, count(*) FILTER (WHERE NOT a_vente_retenue) AS n_commandes_annulees_date_valide, sum(nb_lignes) AS nb_lignes, sum(ca_avant) AS ca_avant, sum(remboursements) AS remboursements, sum(ca_avant) - sum(remboursements) AS ca_net, sum(cout_total) AS cout_total_ventes, sum(cout_traitement) AS frais_traitement, sum(marge_apres) AS marge_apres_tous, sum(cout_acquisition) AS cout_acquisition, sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue) AS dont_cout_annulees, sum(marge_apres) - sum(cout_acquisition) AS resultat_apres_acq, (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0) AS resultat_par_euro, sum(cout_acquisition) / NULLIF(count(*) FILTER (WHERE a_vente_retenue),0) AS cout_acq_par_cmd_avec_vente FROM k WHERE perimetre = 'retenue' GROUP BY 1 UNION ALL SELECT 'TOTAL', count(*), count(*) FILTER (WHERE a_vente_retenue), count(*) FILTER (WHERE NOT a_vente_retenue), sum(nb_lignes), sum(ca_avant), sum(remboursements), sum(ca_avant) - sum(remboursements), sum(cout_total), sum(cout_traitement), sum(marge_apres), sum(cout_acquisition), sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue), sum(marge_apres) - sum(cout_acquisition), (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0), sum(cout_acquisition) / NULLIF(count(*) FILTER (WHERE a_vente_retenue),0) FROM k WHERE perimetre = 'retenue' ORDER BY 1 ) b JOIN (WITH raw AS (SELECT *, TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE) AS mv FROM 'donnees/ventes.csv'), d AS (SELECT DISTINCT * FROM raw), f AS (SELECT *, (strip_accents(lower(trim(statut)))='livree') AS is_livree, TRY_STRPTIME(CAST(date_key AS VARCHAR),'%Y%m%d') AS dt FROM d), fv AS (SELECT *, (dt IS NOT NULL AND dt BETWEEN DATE '2024-01-01' AND DATE '2025-12-31') AS date_valide FROM f), ret AS (SELECT vente_id, sum(montant_rembourse) AS remb, sum(cout_traitement) AS cout_trait FROM 'donnees/retours.csv' GROUP BY vente_id), v AS (SELECT * FROM fv WHERE is_livree AND date_valide), vl AS (SELECT v.*, COALESCE(ret.remb,0) AS remb, COALESCE(ret.cout_trait,0) AS cout_trait FROM v LEFT JOIN ret ON v.vente_id = ret.vente_id), cmd AS (SELECT commande_id, count(*) AS nb_lignes, sum(mv) AS ca_avant, sum(remb) AS remboursements, sum(cout_total) AS cout_total, sum(cout_trait) AS cout_traitement, sum(mv - cout_total - remb - cout_trait) AS marge_apres FROM vl GROUP BY 1), cdate AS (SELECT commande_id, count(*) FILTER (WHERE date_valide) AS n_lignes_date_valide, count(*) FILTER (WHERE dt IS NULL) AS n_lignes_date_impossible, count(*) FILTER (WHERE dt IS NOT NULL AND NOT date_valide) AS n_lignes_hors_periode, count(DISTINCT year(dt)) FILTER (WHERE date_valide) AS n_annees_valides, min(year(dt)) FILTER (WHERE date_valide) AS annee FROM fv GROUP BY 1), acq AS (SELECT a.commande_id, lower(trim(a.source)) AS source_norm, a.cout_acquisition, cd.annee, cd.n_annees_valides, CASE WHEN COALESCE(cd.n_lignes_date_valide,0) > 0 THEN 'retenue' WHEN cd.commande_id IS NULL THEN 'absente_ventes' WHEN cd.n_lignes_date_impossible > 0 THEN 'exclue_date_impossible' ELSE 'exclue_hors_periode' END AS perimetre FROM 'donnees/acquisition.csv' a LEFT JOIN cdate cd ON a.commande_id = cd.commande_id), k AS (SELECT a.*, c.commande_id IS NOT NULL AS a_vente_retenue, COALESCE(c.nb_lignes,0) AS nb_lignes, COALESCE(c.ca_avant,0) AS ca_avant, COALESCE(c.remboursements,0) AS remboursements, COALESCE(c.cout_total,0) AS cout_total, COALESCE(c.cout_traitement,0) AS cout_traitement, COALESCE(c.marge_apres,0) AS marge_apres FROM acq a LEFT JOIN cmd c ON a.commande_id = c.commande_id) SELECT source_norm, count(*) AS n_commandes_retenues, count(*) FILTER (WHERE a_vente_retenue) AS n_commandes_avec_vente_retenue, count(*) FILTER (WHERE NOT a_vente_retenue) AS n_commandes_annulees_date_valide, sum(nb_lignes) AS nb_lignes, sum(ca_avant) AS ca_avant, sum(remboursements) AS remboursements, sum(ca_avant) - sum(remboursements) AS ca_net, sum(cout_total) AS cout_total_ventes, sum(cout_traitement) AS frais_traitement, sum(marge_apres) AS marge_apres_tous, sum(cout_acquisition) AS cout_acquisition, sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue) AS dont_cout_annulees, sum(marge_apres) - sum(cout_acquisition) AS resultat_apres_acq, (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0) AS resultat_par_euro, sum(cout_acquisition) / NULLIF(count(*) FILTER (WHERE a_vente_retenue),0) AS cout_acq_par_cmd_avec_vente FROM k WHERE perimetre = 'retenue' GROUP BY 1 UNION ALL SELECT 'TOTAL', count(*), count(*) FILTER (WHERE a_vente_retenue), count(*) FILTER (WHERE NOT a_vente_retenue), sum(nb_lignes), sum(ca_avant), sum(remboursements), sum(ca_avant) - sum(remboursements), sum(cout_total), sum(cout_traitement), sum(marge_apres), sum(cout_acquisition), sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue), sum(marge_apres) - sum(cout_acquisition), (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0), sum(cout_acquisition) / NULLIF(count(*) FILTER (WHERE a_vente_retenue),0) FROM k WHERE perimetre = 'retenue' ORDER BY 1 ) c ON b.source_norm = c.source_norm ORDER BY 1;
+```
+
+| source_norm | d_n_commandes | d_nb_lignes |       d_ca_avant        |         d_marge         |       d_cout_acq        |       d_resultat        |   d_resultat_par_euro   | egal_au_centime |
+|-------------|--------------:|------------:|------------------------:|------------------------:|------------------------:|------------------------:|------------------------:|-----------------|
+| TOTAL       | 0             | 0           | 4.656612873077393e-10   | -8.731149137020111e-11  | -4.001776687800884e-11  | -5.820766091346741e-11  | 4.440892098500626e-15   | true            |
+| affiliation | 0             | 0           | 0.0                     | 0.0                     | 1.3642420526593924e-12  | -1.8189894035458565e-12 | -1.1102230246251565e-15 | true            |
+| direct      | 0             | 0           | 2.9103830456733704e-11  | -1.4551915228366852e-11 | 0.0                     | -1.4551915228366852e-11 | NULL                    | true            |
+| email       | 0             | 0           | 5.820766091346741e-11   | 7.275957614183426e-12   | -2.842170943040401e-14  | 7.275957614183426e-12   | 1.1368683772161603e-13  | true            |
+| organique   | 0             | 0           | -5.820766091346741e-11  | 0.0                     | 0.0                     | 0.0                     | NULL                    | true            |
+| paid_search | 0             | 0           | -1.1641532182693481e-10 | 0.0                     | -1.4551915228366852e-11 | 1.4551915228366852e-11  | 8.881784197001252e-16   | true            |
+| social      | 0             | 0           | -4.3655745685100555e-11 | 0.0                     | -9.094947017729282e-13  | 0.0                     | 3.552713678800501e-15   | true            |
+
+
+### XK02 — [base+CSV] Comparaison par source × année (CSV − base)
+
+```sql
+-- XK02 [base+CSV]
+SELECT b.source_norm, b.annee, c.n_commandes_retenues - b.n_commandes_retenues AS d_n_commandes, c.nb_lignes - b.nb_lignes AS d_nb_lignes, c.ca_avant - b.ca_avant AS d_ca_avant, c.marge_apres_tous - b.marge_apres_tous AS d_marge, c.cout_acquisition - b.cout_acquisition AS d_cout_acq, c.resultat_apres_acq - b.resultat_apres_acq AS d_resultat, round(b.resultat_apres_acq,2) = round(c.resultat_apres_acq,2) AND round(b.cout_acquisition,2) = round(c.cout_acquisition,2) AS egal_au_centime FROM (WITH raw AS (SELECT *, TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE) AS mv FROM ventes), d AS (SELECT DISTINCT * FROM raw), f AS (SELECT *, (strip_accents(lower(trim(statut)))='livree') AS is_livree, TRY_STRPTIME(CAST(date_key AS VARCHAR),'%Y%m%d') AS dt FROM d), fv AS (SELECT *, (dt IS NOT NULL AND dt BETWEEN DATE '2024-01-01' AND DATE '2025-12-31') AS date_valide FROM f), ret AS (SELECT vente_id, sum(montant_rembourse) AS remb, sum(cout_traitement) AS cout_trait FROM retours GROUP BY vente_id), v AS (SELECT * FROM fv WHERE is_livree AND date_valide), vl AS (SELECT v.*, COALESCE(ret.remb,0) AS remb, COALESCE(ret.cout_trait,0) AS cout_trait FROM v LEFT JOIN ret ON v.vente_id = ret.vente_id), cmd AS (SELECT commande_id, count(*) AS nb_lignes, sum(mv) AS ca_avant, sum(remb) AS remboursements, sum(cout_total) AS cout_total, sum(cout_trait) AS cout_traitement, sum(mv - cout_total - remb - cout_trait) AS marge_apres FROM vl GROUP BY 1), cdate AS (SELECT commande_id, count(*) FILTER (WHERE date_valide) AS n_lignes_date_valide, count(*) FILTER (WHERE dt IS NULL) AS n_lignes_date_impossible, count(*) FILTER (WHERE dt IS NOT NULL AND NOT date_valide) AS n_lignes_hors_periode, count(DISTINCT year(dt)) FILTER (WHERE date_valide) AS n_annees_valides, min(year(dt)) FILTER (WHERE date_valide) AS annee FROM fv GROUP BY 1), acq AS (SELECT a.commande_id, lower(trim(a.source)) AS source_norm, a.cout_acquisition, cd.annee, cd.n_annees_valides, CASE WHEN COALESCE(cd.n_lignes_date_valide,0) > 0 THEN 'retenue' WHEN cd.commande_id IS NULL THEN 'absente_ventes' WHEN cd.n_lignes_date_impossible > 0 THEN 'exclue_date_impossible' ELSE 'exclue_hors_periode' END AS perimetre FROM acquisition a LEFT JOIN cdate cd ON a.commande_id = cd.commande_id), k AS (SELECT a.*, c.commande_id IS NOT NULL AS a_vente_retenue, COALESCE(c.nb_lignes,0) AS nb_lignes, COALESCE(c.ca_avant,0) AS ca_avant, COALESCE(c.remboursements,0) AS remboursements, COALESCE(c.cout_total,0) AS cout_total, COALESCE(c.cout_traitement,0) AS cout_traitement, COALESCE(c.marge_apres,0) AS marge_apres FROM acq a LEFT JOIN cmd c ON a.commande_id = c.commande_id) SELECT source_norm, annee, count(*) AS n_commandes_retenues, count(*) FILTER (WHERE NOT a_vente_retenue) AS n_commandes_annulees_date_valide, sum(nb_lignes) AS nb_lignes, sum(ca_avant) AS ca_avant, sum(remboursements) AS remboursements, sum(cout_traitement) AS frais_traitement, sum(marge_apres) AS marge_apres_tous, sum(cout_acquisition) AS cout_acquisition, sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue) AS dont_cout_annulees, sum(marge_apres) - sum(cout_acquisition) AS resultat_apres_acq, (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0) AS resultat_par_euro FROM k WHERE perimetre = 'retenue' GROUP BY 1,2 UNION ALL SELECT 'TOTAL', annee, count(*), count(*) FILTER (WHERE NOT a_vente_retenue), sum(nb_lignes), sum(ca_avant), sum(remboursements), sum(cout_traitement), sum(marge_apres), sum(cout_acquisition), sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue), sum(marge_apres) - sum(cout_acquisition), (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0) FROM k WHERE perimetre = 'retenue' GROUP BY 2 ORDER BY 1,2 ) b JOIN (WITH raw AS (SELECT *, TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE) AS mv FROM 'donnees/ventes.csv'), d AS (SELECT DISTINCT * FROM raw), f AS (SELECT *, (strip_accents(lower(trim(statut)))='livree') AS is_livree, TRY_STRPTIME(CAST(date_key AS VARCHAR),'%Y%m%d') AS dt FROM d), fv AS (SELECT *, (dt IS NOT NULL AND dt BETWEEN DATE '2024-01-01' AND DATE '2025-12-31') AS date_valide FROM f), ret AS (SELECT vente_id, sum(montant_rembourse) AS remb, sum(cout_traitement) AS cout_trait FROM 'donnees/retours.csv' GROUP BY vente_id), v AS (SELECT * FROM fv WHERE is_livree AND date_valide), vl AS (SELECT v.*, COALESCE(ret.remb,0) AS remb, COALESCE(ret.cout_trait,0) AS cout_trait FROM v LEFT JOIN ret ON v.vente_id = ret.vente_id), cmd AS (SELECT commande_id, count(*) AS nb_lignes, sum(mv) AS ca_avant, sum(remb) AS remboursements, sum(cout_total) AS cout_total, sum(cout_trait) AS cout_traitement, sum(mv - cout_total - remb - cout_trait) AS marge_apres FROM vl GROUP BY 1), cdate AS (SELECT commande_id, count(*) FILTER (WHERE date_valide) AS n_lignes_date_valide, count(*) FILTER (WHERE dt IS NULL) AS n_lignes_date_impossible, count(*) FILTER (WHERE dt IS NOT NULL AND NOT date_valide) AS n_lignes_hors_periode, count(DISTINCT year(dt)) FILTER (WHERE date_valide) AS n_annees_valides, min(year(dt)) FILTER (WHERE date_valide) AS annee FROM fv GROUP BY 1), acq AS (SELECT a.commande_id, lower(trim(a.source)) AS source_norm, a.cout_acquisition, cd.annee, cd.n_annees_valides, CASE WHEN COALESCE(cd.n_lignes_date_valide,0) > 0 THEN 'retenue' WHEN cd.commande_id IS NULL THEN 'absente_ventes' WHEN cd.n_lignes_date_impossible > 0 THEN 'exclue_date_impossible' ELSE 'exclue_hors_periode' END AS perimetre FROM 'donnees/acquisition.csv' a LEFT JOIN cdate cd ON a.commande_id = cd.commande_id), k AS (SELECT a.*, c.commande_id IS NOT NULL AS a_vente_retenue, COALESCE(c.nb_lignes,0) AS nb_lignes, COALESCE(c.ca_avant,0) AS ca_avant, COALESCE(c.remboursements,0) AS remboursements, COALESCE(c.cout_total,0) AS cout_total, COALESCE(c.cout_traitement,0) AS cout_traitement, COALESCE(c.marge_apres,0) AS marge_apres FROM acq a LEFT JOIN cmd c ON a.commande_id = c.commande_id) SELECT source_norm, annee, count(*) AS n_commandes_retenues, count(*) FILTER (WHERE NOT a_vente_retenue) AS n_commandes_annulees_date_valide, sum(nb_lignes) AS nb_lignes, sum(ca_avant) AS ca_avant, sum(remboursements) AS remboursements, sum(cout_traitement) AS frais_traitement, sum(marge_apres) AS marge_apres_tous, sum(cout_acquisition) AS cout_acquisition, sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue) AS dont_cout_annulees, sum(marge_apres) - sum(cout_acquisition) AS resultat_apres_acq, (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0) AS resultat_par_euro FROM k WHERE perimetre = 'retenue' GROUP BY 1,2 UNION ALL SELECT 'TOTAL', annee, count(*), count(*) FILTER (WHERE NOT a_vente_retenue), sum(nb_lignes), sum(ca_avant), sum(remboursements), sum(cout_traitement), sum(marge_apres), sum(cout_acquisition), sum(cout_acquisition) FILTER (WHERE NOT a_vente_retenue), sum(marge_apres) - sum(cout_acquisition), (sum(marge_apres) - sum(cout_acquisition)) / NULLIF(sum(cout_acquisition),0) FROM k WHERE perimetre = 'retenue' GROUP BY 2 ORDER BY 1,2 ) c ON b.source_norm = c.source_norm AND b.annee = c.annee ORDER BY 1,2;
+```
+
+| source_norm | annee | d_n_commandes | d_nb_lignes |       d_ca_avant        |         d_marge         |       d_cout_acq        |       d_resultat        | egal_au_centime |
+|-------------|------:|--------------:|------------:|------------------------:|------------------------:|------------------------:|------------------------:|-----------------|
+| TOTAL       | 2024  | 0             | 0           | 5.820766091346741e-11   | -5.820766091346741e-11  | 1.0913936421275139e-11  | -7.275957614183426e-11  | true            |
+| TOTAL       | 2025  | 0             | 0           | -5.820766091346741e-11  | -5.820766091346741e-11  | 3.637978807091713e-12   | -5.820766091346741e-11  | true            |
+| affiliation | 2024  | 0             | 0           | 3.637978807091713e-12   | -9.094947017729282e-13  | 0.0                     | -9.094947017729282e-13  | true            |
+| affiliation | 2025  | 0             | 0           | 7.275957614183426e-12   | -9.094947017729282e-13  | 2.2737367544323206e-13  | -9.094947017729282e-13  | true            |
+| direct      | 2024  | 0             | 0           | 4.3655745685100555e-11  | 7.275957614183426e-12   | 0.0                     | 7.275957614183426e-12   | true            |
+| direct      | 2025  | 0             | 0           | -5.820766091346741e-11  | -1.8189894035458565e-12 | 0.0                     | -1.8189894035458565e-12 | true            |
+| email       | 2024  | 0             | 0           | 0.0                     | 1.4551915228366852e-11  | -1.4210854715202004e-14 | 1.4551915228366852e-11  | true            |
+| email       | 2025  | 0             | 0           | -5.820766091346741e-11  | 1.4551915228366852e-11  | -9.947598300641403e-14  | 1.4551915228366852e-11  | true            |
+| organique   | 2024  | 0             | 0           | 2.9103830456733704e-11  | 3.637978807091713e-12   | 0.0                     | 3.637978807091713e-12   | true            |
+| organique   | 2025  | 0             | 0           | 1.4551915228366852e-11  | -7.275957614183426e-12  | 0.0                     | -7.275957614183426e-12  | true            |
+| paid_search | 2024  | 0             | 0           | 7.275957614183426e-11   | -3.637978807091713e-12  | -1.8189894035458565e-12 | -1.8189894035458565e-12 | true            |
+| paid_search | 2025  | 0             | 0           | -1.4551915228366852e-11 | 7.275957614183426e-12   | 1.8189894035458565e-12  | 5.4569682106375694e-12  | true            |
+| social      | 2024  | 0             | 0           | 2.9103830456733704e-11  | 1.8189894035458565e-12  | 2.2737367544323206e-13  | 1.8189894035458565e-12  | true            |
+| social      | 2025  | 0             | 0           | 3.637978807091713e-11   | 0.0                     | -6.821210263296962e-13  | 0.0                     | true            |
+
+
+### XK03 — [base+CSV] Comparaison avant/après (CSV − base)
+
+```sql
+-- XK03 [base+CSV]
+SELECT b.version, c.n_commandes - b.n_commandes AS d_n_commandes, c.marge_apres_tous - b.marge_apres_tous AS d_marge, c.cout_acquisition - b.cout_acquisition AS d_cout_acq, c.resultat_apres_acq - b.resultat_apres_acq AS d_resultat, round(b.cout_acquisition,2) = round(c.cout_acquisition,2) AND round(b.resultat_apres_acq,2) IS NOT DISTINCT FROM round(c.resultat_apres_acq,2) AS egal_au_centime FROM (WITH raw AS (SELECT *, TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE) AS mv FROM ventes), d AS (SELECT DISTINCT * FROM raw), f AS (SELECT *, (strip_accents(lower(trim(statut)))='livree') AS is_livree, TRY_STRPTIME(CAST(date_key AS VARCHAR),'%Y%m%d') AS dt FROM d), fv AS (SELECT *, (dt IS NOT NULL AND dt BETWEEN DATE '2024-01-01' AND DATE '2025-12-31') AS date_valide FROM f), ret AS (SELECT vente_id, sum(montant_rembourse) AS remb, sum(cout_traitement) AS cout_trait FROM retours GROUP BY vente_id), v AS (SELECT * FROM fv WHERE is_livree AND date_valide), vl AS (SELECT v.*, COALESCE(ret.remb,0) AS remb, COALESCE(ret.cout_trait,0) AS cout_trait FROM v LEFT JOIN ret ON v.vente_id = ret.vente_id), cmd AS (SELECT commande_id, count(*) AS nb_lignes, sum(mv) AS ca_avant, sum(remb) AS remboursements, sum(cout_total) AS cout_total, sum(cout_trait) AS cout_traitement, sum(mv - cout_total - remb - cout_trait) AS marge_apres FROM vl GROUP BY 1), cdate AS (SELECT commande_id, count(*) FILTER (WHERE date_valide) AS n_lignes_date_valide, count(*) FILTER (WHERE dt IS NULL) AS n_lignes_date_impossible, count(*) FILTER (WHERE dt IS NOT NULL AND NOT date_valide) AS n_lignes_hors_periode, count(DISTINCT year(dt)) FILTER (WHERE date_valide) AS n_annees_valides, min(year(dt)) FILTER (WHERE date_valide) AS annee FROM fv GROUP BY 1), acq AS (SELECT a.commande_id, lower(trim(a.source)) AS source_norm, a.cout_acquisition, cd.annee, cd.n_annees_valides, CASE WHEN COALESCE(cd.n_lignes_date_valide,0) > 0 THEN 'retenue' WHEN cd.commande_id IS NULL THEN 'absente_ventes' WHEN cd.n_lignes_date_impossible > 0 THEN 'exclue_date_impossible' ELSE 'exclue_hors_periode' END AS perimetre FROM acquisition a LEFT JOIN cdate cd ON a.commande_id = cd.commande_id), k AS (SELECT a.*, c.commande_id IS NOT NULL AS a_vente_retenue, COALESCE(c.nb_lignes,0) AS nb_lignes, COALESCE(c.ca_avant,0) AS ca_avant, COALESCE(c.remboursements,0) AS remboursements, COALESCE(c.cout_total,0) AS cout_total, COALESCE(c.cout_traitement,0) AS cout_traitement, COALESCE(c.marge_apres,0) AS marge_apres FROM acq a LEFT JOIN cmd c ON a.commande_id = c.commande_id) SELECT 'avant (4 500 commandes)' AS version, count(*) AS n_commandes, sum(marge_apres) AS marge_apres_tous, sum(cout_acquisition) AS cout_acquisition, sum(marge_apres) - sum(cout_acquisition) AS resultat_apres_acq FROM k UNION ALL SELECT 'apres (date valide dans la periode)', count(*), sum(marge_apres), sum(cout_acquisition), sum(marge_apres) - sum(cout_acquisition) FROM k WHERE perimetre = 'retenue' UNION ALL SELECT 'ecart (apres - avant)', count(*) FILTER (WHERE perimetre = 'retenue') - count(*), sum(marge_apres) FILTER (WHERE perimetre = 'retenue') - sum(marge_apres), sum(cout_acquisition) FILTER (WHERE perimetre = 'retenue') - sum(cout_acquisition), (sum(marge_apres) FILTER (WHERE perimetre = 'retenue') - sum(cout_acquisition) FILTER (WHERE perimetre = 'retenue')) - (sum(marge_apres) - sum(cout_acquisition)) FROM k UNION ALL SELECT 'signale a part : ' || perimetre, count(*), sum(marge_apres), sum(cout_acquisition), NULL FROM k WHERE perimetre <> 'retenue' GROUP BY perimetre ORDER BY 1 ) b JOIN (WITH raw AS (SELECT *, TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE) AS mv FROM 'donnees/ventes.csv'), d AS (SELECT DISTINCT * FROM raw), f AS (SELECT *, (strip_accents(lower(trim(statut)))='livree') AS is_livree, TRY_STRPTIME(CAST(date_key AS VARCHAR),'%Y%m%d') AS dt FROM d), fv AS (SELECT *, (dt IS NOT NULL AND dt BETWEEN DATE '2024-01-01' AND DATE '2025-12-31') AS date_valide FROM f), ret AS (SELECT vente_id, sum(montant_rembourse) AS remb, sum(cout_traitement) AS cout_trait FROM 'donnees/retours.csv' GROUP BY vente_id), v AS (SELECT * FROM fv WHERE is_livree AND date_valide), vl AS (SELECT v.*, COALESCE(ret.remb,0) AS remb, COALESCE(ret.cout_trait,0) AS cout_trait FROM v LEFT JOIN ret ON v.vente_id = ret.vente_id), cmd AS (SELECT commande_id, count(*) AS nb_lignes, sum(mv) AS ca_avant, sum(remb) AS remboursements, sum(cout_total) AS cout_total, sum(cout_trait) AS cout_traitement, sum(mv - cout_total - remb - cout_trait) AS marge_apres FROM vl GROUP BY 1), cdate AS (SELECT commande_id, count(*) FILTER (WHERE date_valide) AS n_lignes_date_valide, count(*) FILTER (WHERE dt IS NULL) AS n_lignes_date_impossible, count(*) FILTER (WHERE dt IS NOT NULL AND NOT date_valide) AS n_lignes_hors_periode, count(DISTINCT year(dt)) FILTER (WHERE date_valide) AS n_annees_valides, min(year(dt)) FILTER (WHERE date_valide) AS annee FROM fv GROUP BY 1), acq AS (SELECT a.commande_id, lower(trim(a.source)) AS source_norm, a.cout_acquisition, cd.annee, cd.n_annees_valides, CASE WHEN COALESCE(cd.n_lignes_date_valide,0) > 0 THEN 'retenue' WHEN cd.commande_id IS NULL THEN 'absente_ventes' WHEN cd.n_lignes_date_impossible > 0 THEN 'exclue_date_impossible' ELSE 'exclue_hors_periode' END AS perimetre FROM 'donnees/acquisition.csv' a LEFT JOIN cdate cd ON a.commande_id = cd.commande_id), k AS (SELECT a.*, c.commande_id IS NOT NULL AS a_vente_retenue, COALESCE(c.nb_lignes,0) AS nb_lignes, COALESCE(c.ca_avant,0) AS ca_avant, COALESCE(c.remboursements,0) AS remboursements, COALESCE(c.cout_total,0) AS cout_total, COALESCE(c.cout_traitement,0) AS cout_traitement, COALESCE(c.marge_apres,0) AS marge_apres FROM acq a LEFT JOIN cmd c ON a.commande_id = c.commande_id) SELECT 'avant (4 500 commandes)' AS version, count(*) AS n_commandes, sum(marge_apres) AS marge_apres_tous, sum(cout_acquisition) AS cout_acquisition, sum(marge_apres) - sum(cout_acquisition) AS resultat_apres_acq FROM k UNION ALL SELECT 'apres (date valide dans la periode)', count(*), sum(marge_apres), sum(cout_acquisition), sum(marge_apres) - sum(cout_acquisition) FROM k WHERE perimetre = 'retenue' UNION ALL SELECT 'ecart (apres - avant)', count(*) FILTER (WHERE perimetre = 'retenue') - count(*), sum(marge_apres) FILTER (WHERE perimetre = 'retenue') - sum(marge_apres), sum(cout_acquisition) FILTER (WHERE perimetre = 'retenue') - sum(cout_acquisition), (sum(marge_apres) FILTER (WHERE perimetre = 'retenue') - sum(cout_acquisition) FILTER (WHERE perimetre = 'retenue')) - (sum(marge_apres) - sum(cout_acquisition)) FROM k UNION ALL SELECT 'signale a part : ' || perimetre, count(*), sum(marge_apres), sum(cout_acquisition), NULL FROM k WHERE perimetre <> 'retenue' GROUP BY perimetre ORDER BY 1 ) c ON b.version = c.version ORDER BY 1;
+```
+
+|                 version                 | d_n_commandes |         d_marge         |       d_cout_acq       |       d_resultat        | egal_au_centime |
+|-----------------------------------------|--------------:|------------------------:|-----------------------:|------------------------:|-----------------|
+| apres (date valide dans la periode)     | 0             | -3.2014213502407074e-10 | 1.0186340659856796e-10 | -4.3655745685100555e-10 | true            |
+| avant (4 500 commandes)                 | 0             | -1.7462298274040222e-10 | 8.003553375601768e-11  | -2.6193447411060333e-10 | true            |
+| ecart (apres - avant)                   | 0             | 0.0                     | 0.0                    | 0.0                     | true            |
+| signale a part : exclue_date_impossible | 0             | 0.0                     | 1.4210854715202004e-14 | NULL                    | true            |
+| signale a part : exclue_hors_periode    | 0             | 0.0                     | 0.0                    | NULL                    | true            |
+
+
+---
+
+## Annexe B — version avant correction (conservée pour traçabilité)
+
+> Ces blocs sont ceux de la version précédente. Leurs chiffres de **coût retenu / exclu** (R01 : 4 212 commandes et 30 250,66 € retenus ; 2 014,85 € exclus), le résultat de **165 001,22 €** (M01) et le tableau **par année** (M02, sans les commandes annulées) sont **remplacés** par l'annexe A. Les contrôles de qualité (P01–P09, CP01–CP09) restent valables.
+
+### M01 — [base] ancien bloc principal (4 500 commandes, avant correction)
+
+```sql
 WITH raw AS (SELECT *, TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE) AS mv FROM ventes), d AS (SELECT DISTINCT * FROM raw), f AS (SELECT *, (strip_accents(lower(trim(statut)))='livree') AS is_livree, TRY_STRPTIME(CAST(date_key AS VARCHAR),'%Y%m%d') AS dt FROM d), ret AS (SELECT vente_id, sum(montant_rembourse) AS remb, sum(cout_traitement) AS cout_trait FROM retours GROUP BY vente_id), v AS (SELECT * FROM f WHERE is_livree AND dt IS NOT NULL AND dt BETWEEN DATE '2024-01-01' AND DATE '2025-12-31'), vl AS (SELECT v.*, COALESCE(ret.remb,0) AS remb, COALESCE(ret.cout_trait,0) AS cout_trait FROM v LEFT JOIN ret ON v.vente_id = ret.vente_id), acq AS (SELECT commande_id, lower(trim(source)) AS source_norm, cout_acquisition FROM acquisition), vparcmd AS (SELECT commande_id, count(*) AS nb_lignes, sum(mv) AS ca_avant, sum(remb) AS remboursements, sum(cout_trait) AS cout_traitement, sum(mv - cout_total - remb - cout_trait) AS marge_apres FROM vl GROUP BY 1), vcout AS (SELECT commande_id, sum(cout_total) AS cout_total FROM v GROUP BY 1) SELECT a.source_norm, count(DISTINCT a.commande_id) AS n_commandes, count(DISTINCT CASE WHEN a.cout_acquisition > 0 THEN a.commande_id END) AS n_commandes_cout_positif, count(DISTINCT vp.commande_id) AS n_commandes_avec_vente_retenue, count(DISTINCT CASE WHEN vp.marge_apres < 0 THEN vp.commande_id END) AS n_commandes_marge_negative, COALESCE(sum(vp.nb_lignes),0) AS nb_lignes, COALESCE(sum(vp.ca_avant),0) AS ca_avant, COALESCE(sum(vp.remboursements),0) AS remboursements, COALESCE(sum(vp.ca_avant),0) - COALESCE(sum(vp.remboursements),0) AS ca_net, COALESCE(sum(vc.cout_total),0) AS cout_total_ventes, COALESCE(sum(vp.cout_traitement),0) AS frais_traitement, COALESCE(sum(vp.marge_apres),0) AS marge_apres_tous, sum(a.cout_acquisition) AS cout_acquisition, COALESCE(sum(vp.marge_apres),0) - sum(a.cout_acquisition) AS resultat_apres_acq, (COALESCE(sum(vp.marge_apres),0) - sum(a.cout_acquisition)) / NULLIF(sum(a.cout_acquisition),0) AS resultat_par_euro, sum(a.cout_acquisition) / NULLIF(count(DISTINCT vp.commande_id),0) AS cout_acq_par_cmd_avec_vente FROM acq a LEFT JOIN vparcmd vp ON a.commande_id = vp.commande_id LEFT JOIN vcout vc ON a.commande_id = vc.commande_id GROUP BY 1 ORDER BY 1;
 ```
 
@@ -19,101 +443,6 @@ WITH raw AS (SELECT *, TRY_CAST(replace(montant_vente, ',', '.') AS DOUBLE) AS m
 | organique | 812 | 0 | 769 | 138 | 1447 | 148163.23999999996 | 16001.120000000006 | 132162.11999999997 | 98179.10000000005 | 1043.1000000000004 | 32939.920000000006 | 0.0 | 32939.920000000006 | NULL | 0.0 |
 | paid_search | 1217 | 1217 | 1137 | 217 | 1989 | 194372.6899999997 | 23024.56999999999 | 171348.11999999973 | 130640.78000000017 | 1488.3900000000006 | 39218.95000000003 | 25954.859999999982 | 13264.090000000051 | 0.5110445596701373 | 22.827493403693914 |
 | social | 703 | 703 | 648 | 118 | 1092 | 82573.25000000001 | 9278.469999999998 | 73294.78000000001 | 52756.71999999999 | 801.8899999999995 | 19736.170000000006 | 2367.509999999999 | 17368.660000000007 | 7.336256235454133 | 3.653564814814813 |
-
-**Le résultat**
-
-Lecture arrondie à 2 décimales pour les montants ; les ratios sont repris tels que fournis par l’analyste.
-
-| Source | Commandes | Coût d’acquisition | Résultat après acquisition | Résultat par euro | Coût par commande avec vente retenue |
-|---|---:|---:|---:|---:|---:|
-| affiliation | 242 | 3 791,46 € | 7 504,25 € | 1,9792507371830375 | 16,55659388646289 |
-| direct | 657 | 0 € | 28 807,11 € | non calculable (coût nul) | 0,0 |
-| email | 869 | 151,68 € | 65 117,19 € | 429,30636867088657 | 0,18520146520146485 |
-| organique | 812 | 0 € | 32 939,92 € | non calculable (coût nul) | 0,0 |
-| paid_search | 1 217 | 25 954,86 € | 13 264,09 € | 0,5110445596701373 | 22,827493403693914 |
-| social | 703 | 2 367,51 € | 17 368,66 € | 7,336256235454133 | 3,653564814814813 |
-
-Le dénominateur du dernier ratio est `n_commandes_avec_vente_retenue` ; formule exacte : `sum(cout_acquisition) / NULLIF(count(DISTINCT vp.commande_id),0)`.
-
-Par source et par année (`M02`, 12 lignes ; `CM02` identique au centime) :
-
-| source_norm:VARCHAR | annee:BIGINT | nb_commandes:BIGINT | nb_lignes:HUGEINT | ca_avant:DOUBLE | remboursements:DOUBLE | cout_traitement:DOUBLE | marge_apres_tous:DOUBLE | cout_acquisition:DOUBLE | resultat_apres_acq:DOUBLE |
-|---|---|---|---|---|---|---|---|---|---|
-| affiliation | 2024 | 103 | 187 | 21202.29 | 1873.8899999999999 | 130.40000000000003 | 5967.480000000001 | 1700.7999999999997 | 4266.680000000002 |
-| affiliation | 2025 | 126 | 220 | 24055.8 | 1505.67 | 107.91 | 5328.2300000000005 | 1932.33 | 3395.9000000000005 |
-| direct | 2024 | 272 | 562 | 68274.76000000001 | 6806.290000000002 | 378.77 | 12789.129999999997 | 0.0 | 12789.129999999997 |
-| direct | 2025 | 338 | 674 | 80543.73 | 8690.480000000001 | 459.34000000000003 | 16017.979999999989 | 0.0 | 16017.979999999989 |
-| email | 2024 | 382 | 847 | 116940.19999999998 | 6115.9400000000005 | 451.28 | 30545.79 | 66.75 | 30479.04 |
-| email | 2025 | 437 | 980 | 138114.19999999995 | 9083.75 | 664.48 | 34723.08 | 75.84000000000003 | 34647.240000000005 |
-| organique | 2024 | 364 | 670 | 67419.4 | 5852.5199999999995 | 462.13 | 15262.509999999995 | 0.0 | 15262.509999999995 |
-| organique | 2025 | 405 | 777 | 80743.84000000005 | 10148.6 | 580.97 | 17677.410000000003 | 0.0 | 17677.410000000003 |
-| paid_search | 2024 | 521 | 901 | 85037.15 | 11882.079999999998 | 679.04 | 17926.47 | 11296.709999999994 | 6629.7600000000075 |
-| paid_search | 2025 | 616 | 1088 | 109335.54000000002 | 11142.489999999998 | 809.3500000000001 | 21292.480000000014 | 12983.68 | 8308.800000000014 |
-| social | 2024 | 305 | 505 | 36714.7 | 3835.4299999999994 | 354.32 | 9499.220000000001 | 1028.9800000000002 | 8470.240000000002 |
-| social | 2025 | 343 | 587 | 45858.55000000001 | 5443.040000000001 | 447.57 | 10236.950000000004 | 1165.5699999999997 | 9071.380000000005 |
-
-Réconciliations :
-
-- `M03`/`CM03` et `P09`/`CP09` : 7 998 lignes retenues ; CA avant retours 874 240,16 € ; remboursements liés 82 380,18 € ; CA net 791 859,98 € ; coût des ventes 589 067,69 € ; frais de traitement liés 5 525,56 € ; marge après tous effets des retours 197 266,73 €.
-- Total retours : remboursements 83 457,61 €, écart 1 077,43 € ; frais 5 604,94 €, écart 79,38 €. Ces écarts sont signalés, sans attribution.
-- Résultat après acquisition total : 197 266,73 € − 32 265,51 € = 165 001,22 €. Il porte sur les 4 500 lignes de `acquisition`, y compris les 2 014,85 € classés hors coût retenu. Ce n’est **pas** le bénéfice de l’entreprise.
-
-**La lecture** — Synthèse recopiée :
-
-1. Coût acquisition total : 32 265,51 € sur 4 500 commandes.
-2. Coût retenu : 4 212 commandes, 30 250,66 €.
-3. Coût exclu : 288 commandes, 2 014,85 €.
-4. Motifs exclus : hors période 14 commandes / 147,38 € ; dates impossibles 16 / 92,11 € ; annulées à date valide 258 / 1 775,36 €.
-5. Résultat après acquisition par source : affiliation 7 504,25 € ; direct 28 807,11 € ; email 65 117,19 € ; organique 32 939,92 € ; paid_search 13 264,09 € ; social 17 368,66 €.
-6. Résultat après acquisition total : 165 001,22 €.
-7. Résultat par euro d’acquisition : affiliation 1,9792507371830375 ; email 429,30636867088657 ; paid_search 0,5110445596701373 ; social 7,336256235454133 ; direct et organique non calculables (coût nul).
-8. Coût acquisition par commande avec vente retenue : affiliation 16,55659388646289 ; email 0,18520146520146485 ; paid_search 22,827493403693914 ; social 3,653564814814813 ; direct et organique 0,0.
-9. Réconciliation q02 : 7 998 lignes retenues ; CA avant 874 240,16 € ; remboursements liés 82 380,18 € ; CA net 791 859,98 €.
-10. Réconciliation q04 : coût ventes 589 067,69 € ; frais de traitement 5 525,56 € ; marge après tous effets 197 266,73 €.
-11. Contrôle jointure CP09 : lignes_avant 4500, lignes_apres 4500, n_distinct_commande 4500, nb_lignes_retenues 7998 ; écarts du résultat brut : ecart_lignes 0, ecart_cout 1.0913936421275139e-11, ecart_ca 1.0477378964424133e-09, ecart_marge 8.731149137020111e-11.
-12. Contrôle jointure CSV et comparaison : 4 500 / 4 500 / 4 500 / 7 998 ; écarts signés CSV − base : lignes 0, coût +7,275957614183426e−12 sur le coût retenu et sur le total, marge 0,0.
-13. Comparaisons par source et par source × année : écarts signés CSV − base nuls au centime.
-14. Commandes mêlées : 91 commandes, coût 720,49 € compté une fois, 0 € compté dans les motifs exclus.
-15. Règles non tranchées à signaler au comité : SIG01–SIG10 et SIG13 ; aucun arbitrage supplémentaire ajouté.
-
-Constats reliés à leur requête :
-
-| Constat | Chiffre | Requête |
-|---|---|---|
-| Le coût d’acquisition total est établi sur 4 500 lignes, sans doublon de `commande_id`. | 32 265,51 € ; 3 031 coûts positifs, 1 469 coûts nuls. | `P01`, `CP01`, `X03` |
-| Le coût retenu et le coût exclu se recomposent en 4 212 + 288 commandes. | 30 250,66 € retenus ; 2 014,85 € exclus. | `R01`, `CR01`, `X03` |
-| Le résultat après acquisition est mesuré pour chaque source et au total. | Total 165 001,22 €. | `M01`, `CM01`, `X01` |
-| La ventilation source × année contient 12 lignes, sans commande à plusieurs années de ventes valides. | 6 sources × 2 années. | `M02`, `CM02`, `P08`, `CP08`, `X02` |
-| Les contrôles q02 et q04 sont retrouvés après jointure acquisition/ventes. | 7 998 lignes ; 197 266,73 € de marge après retours. | `M03`, `CM03`, `P09`, `CP09`, `X03` |
-| Base et CSV donnent les mêmes chiffres au centime. | Écarts par source `0,0` ; résidus source × année de −2,9103830456733704e−11 à +1,4551915228366852e−11 sur CA. | `X01`, `X02`, `X03` |
-
-**La vérification** — Traçabilité d’exécution (`SIG11`) : les versions intermédiaires ont été remplacées par les définitives. Le premier contrôle de jointure donnait 4 212 / 4 500 avec écart 288, puis 4 500 / 4 500 avec écart 0 ; une réconciliation intermédiaire affichait 19 016 lignes puis 7 998 ; la sortie source × année, d’abord tronquée, contient désormais 12 lignes. `CP09` est repris de la version complète, pas de la version tronquée.
-
-Contrôle de jointure `CP09` (résultat brut retenu) : `lignes_avant 4500`, `lignes_apres 4500`, `n_distinct_commande 4500`, `lignes_cmd 4212`, `cout_acquisition_avant 32265.509999999947`, `cout_acquisition_apres 32265.50999999996`, `ca_avant_cmd 874240.1600000005`, `ca_avant_apres 874240.1600000005`, `marge_apres_cmd 197266.72999999984`, `marge_apres_jointure 197266.72999999992`, `ecart_lignes 0`, `ecart_cout 1.0913936421275139e-11`, `ecart_ca 1.0477378964424133e-09`, `ecart_marge 8.731149137020111e-11`, `nb_lignes_dans_cmd 7998`, `nb_lignes_v_retenues 7998`, `nb_lignes_apres 7998`.
-
-Contrôle `M03`/`CM03` : seule la ligne `TOTAL` est utilisée comme contrôle, à savoir `7998` lignes, `874240.1600000001` de CA avant, `82380.18` de remboursements, `791859.9800000002` de CA net, `589067.6900000016` de coût des ventes, `5525.5599999999995` de frais, `197266.72999999992` de marge après retours et des écarts nuls au centime (`1.1641532182693481e-10`, `0.0`, `2.3283064365386963e-10`, `1.6298145055770874e-09`, `-9.094947017729282e-13`, `-8.731149137020111e-11`). Les lignes sources de `M03`/`CM03` comparent chaque part de source au total q02/q04 ; elles servent uniquement de décomposition et ne sont pas présentées comme des anomalies par source.
-
-Comparaison base/CSV : `X01` donne des écarts par source tous `0,0` ; `X02` donne des résidus source × année de −2,9103830456733704e−11 à +1,4551915228366852e−11 sur le CA ; `X03` donne des écarts de coûts de +7,275957614183426e−12, des lignes à `0,0` et une marge à `0,0`. Ces résidus `DOUBLE` sont nuls au centime et non interprétés.
-
-**L'impact** — Signalements recopiés, sans attribution ni arbitrage :
-
-- SIG01 — Le coût nul est compté dans `n_commandes` et dans `n_commandes_cout_positif` séparément ; aucune règle n’impose de retenir un seul libellé. Preuve : 3 031 coûts positifs et 1 469 coûts nuls ; deux colonnes distinctes dans la sortie acquisition.
-- SIG02 — Dates multiples et statuts multiples par commande : règle non tranchée pour le choix de date, la règle appliquée reste la date de `ventes`. Preuve : 98 commandes multi-`date_key`, 0 commande multi-statut normalisé, 130 commandes multi-statut brut ; contrôles brut et dédoublonnés.
-- SIG03 — Écart entre date `ventes` et `acquisition.date_key` : règle non tranchée, la date de `ventes` a été utilisée. Preuve : 128 commandes et 129 lignes avec date brute différente ; 128 commandes avec date de vente unique différente ; 128 commandes et 129 lignes avec date parsée différente.
-- SIG04 — Commandes mêlant lignes retenues et lignes à date exclue : traitement signalé. Preuve : 91 commandes ; 158 lignes retenues, 92 lignes à date exclue ; CA retenu 18 694,32 €, CA à date exclue 8 501,08 € ; coût 720,49 € compté une seule fois, 0 € dans les motifs exclus.
-- SIG05 — Présence unilatérale acquisition / ventes : règle non tranchée, aucun cas observé. Preuve : 0 commande acquisition sans ventes, 0 commande ventes sans acquisition.
-- SIG06 — Années multiples par commande : règle d’année non tranchée, sans effet sur les sorties. Preuve : 0 commande avec plusieurs années de ventes valides ; coût correspondant 0 €.
-- SIG07 — Encaissement ou remboursement éventuel des lignes annulées (`contexte.md:84`) : règle non tranchée, non appliquée. Preuve : seules les lignes `livree` avec date valide en période contribuent au CA et à la marge ; les lignes annulées à date valide sont signalées avec coût et CA/marge nuls.
-- SIG08 — Remboursabilité du coût d’acquisition des commandes annulées (`contexte.md:87`) : règle non tranchée, non appliquée. Preuve : coût des commandes `entierement_annulee_date_valide` : 1 775,36 €, signalé hors coût retenu.
-- SIG09 — Remboursements et frais liés aux ventes retenues contre totaux du fichier retours : écarts signalés, sans attribution. Preuve : remboursements liés 82 380,18 € contre total 83 457,61 €, écart 1 077,43 € ; frais liés 5 525,56 € contre total 5 604,94 €, écart 79,38 €.
-- SIG10 — Comparaisons base / CSV : écarts signés CSV − base, résidus `DOUBLE` nuls au centime. Preuve : écarts de source 0,0 ; écarts source × année de −2,9103830456733704e−11 à +1,4551915228366852e−11 sur CA ; écarts de contrôles coûts +7,275957614183426e−12, lignes et marge 0,0.
-- SIG13 — La soustraction de `cout_acquisition` dans le résultat après acquisition porte sur les 4 500 lignes de `acquisition` (32 265,51 €), y compris les 2 014,85 € de commandes classées hors coût retenu ; `contexte.md:68` dit que le coût de ces commandes est « signalé à part » sans préciser s’il doit être exclu du résultat après acquisition. Aucun arbitrage supplémentaire n’est appliqué.
-
-Aucun arbitrage supplémentaire n’a été ajouté.
-
----
-
-## Annexe — les identifiants et leur SQL intégral
 
 Commandes : `[base]` = `duckdb -readonly donnees/pixelshope_ia.duckdb -c "<SQL>"` ; `[CSV]` = `duckdb -c "<SQL>"` ; `[base+CSV]` = `duckdb -readonly donnees/pixelshope_ia.duckdb -c "<SQL>"`. Aucune écriture dans `donnees/`. Les blocs ci-dessous sont reproduits intégralement, avec leur résultat brut.
 

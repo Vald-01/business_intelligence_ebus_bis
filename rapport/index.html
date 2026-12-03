@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PixelShop — Le CA net progresse de 20,4 % (chiffre provisoire), mais les retours et le paid search rognent la rentabilité</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --surface: #f6f7f9;
+    --border: #dfe2e6;
+    --text: #191919;
+    --text-2: #555b63;
+    --accent: #1b64be;
+    --series-1: #257de0;
+    --series-2: #f47230;
+    --grid: #e6e8eb;
+    --warn-bg: #fff6e5;
+    --warn-border: #f2a600;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #141414;
+      --surface: #1f1f1f;
+      --border: #333;
+      --text: #efefef;
+      --text-2: #a8a8a8;
+      --accent: #6aabf1;
+      --series-1: #338ced;
+      --series-2: #e76624;
+      --grid: #2e2e2e;
+      --warn-bg: #2b2414;
+      --warn-border: #d28e05;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 920px; margin: 0 auto; padding: 40px 24px 80px; }
+  h1 { font-size: 1.85rem; line-height: 1.25; margin: 0 0 8px; }
+  h2 { font-size: 1.35rem; margin: 48px 0 12px; padding-top: 16px; border-top: 1px solid var(--border); }
+  h3 { font-size: 1.08rem; margin: 28px 0 6px; }
+  p, li { max-width: 72ch; }
+  .meta { color: var(--text-2); font-size: .92rem; margin: 0 0 28px; }
+  .src { color: var(--text-2); font-size: .85rem; }
+  span.src { white-space: nowrap; }
+  .summary { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px 22px; }
+  .summary ol { margin: 0; padding-left: 1.3em; }
+  .summary li { margin: 4px 0; }
+  .finding { border-left: 4px solid var(--accent); padding: 2px 0 2px 16px; margin: 26px 0; }
+  .finding h3 { margin-top: 0; }
+  .axis { display: inline-block; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em;
+          color: var(--text-2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px; margin-bottom: 6px; }
+  .kpi { font-weight: 650; }
+  .warn { background: var(--warn-bg); border-left: 4px solid var(--warn-border); padding: 10px 14px; border-radius: 4px; margin: 10px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; margin: 10px 0 18px; }
+  th, td { border-bottom: 1px solid var(--border); padding: 7px 8px; text-align: left; vertical-align: top; }
+  th { color: var(--text-2); font-weight: 600; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  table.wrap td.n { white-space: normal; min-width: 150px; }
+  .reco { border: 1px solid var(--border); border-radius: 10px; padding: 16px 20px; margin: 18px 0; }
+  .reco h3 { margin-top: 0; }
+  .reco table td:first-child { width: 150px; color: var(--text-2); font-weight: 600; }
+  .tbv { font-style: italic; color: var(--text-2); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  @media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
+  .box { background: var(--surface); border-radius: 10px; padding: 14px 18px; }
+  .box h3 { margin-top: 4px; }
+  figure { margin: 22px 0; }
+  figcaption { font-weight: 650; margin-bottom: 4px; }
+  .chart-note { color: var(--text-2); font-size: .85rem; margin: 4px 0 0; }
+  .legend { display: flex; gap: 18px; font-size: .88rem; color: var(--text-2); margin: 6px 0 4px; flex-wrap: wrap; }
+  .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px;
+                         margin-right: 6px; vertical-align: -1px; background: var(--c); }
+  svg text { fill: var(--text); font-size: 12px; font-family: inherit; }
+  svg .muted { fill: var(--text-2); }
+  svg .grid { stroke: var(--grid); stroke-width: 1; }
+  svg .bar:hover { opacity: .85; }
+  details { margin: 6px 0 0; font-size: .9rem; }
+  summary { cursor: pointer; color: var(--text-2); }
+  footer { margin-top: 56px; color: var(--text-2); font-size: .85rem; border-top: 1px solid var(--border); padding-top: 14px; }
+  @media print { h2 { break-before: auto; } .reco, figure, .finding { break-inside: avoid; } details { display: none; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Le CA net de PixelShop progresse de 20,4 % (chiffre encore provisoire), mais les retours rognent la marge et le paid search concentre 80 % du coût d'acquisition rattaché aux commandes pour 8 % du résultat</h1>
+<p class="meta">Audit des ventes 2024-2025 · Destinataire : comité de direction · Chaque chiffre renvoie au fichier de requête qui le prouve, dans <code>requetes/</code> (par exemple <span class="src">q02</span>).</p>
+
+<!-- ============ RÉSUMÉ ============ -->
+<h2>En bref : une croissance solide, deux fuites de rentabilité à traiter</h2>
+<div class="summary">
+<ol>
+  <li>Sur 2024-2025, le <strong>CA net de retours</strong> atteint <span class="kpi">791 859,98 €</span>, pour un <strong>CA avant retours</strong> de 874 240,16 € <span class="src">q02</span>. Le CA net progresse de <span class="kpi">+20,4 %</span> entre 2024 et 2025 <span class="src">q08</span>. Ce chiffre est provisoire : les retours des ventes du 29 au 31 décembre 2025 (8 644,98 € de CA avant retours) peuvent être incomplets <span class="src">q08</span>.</li>
+  <li>Avant retours, la marge vaut <span class="kpi">32,62 % du CA avant retours</span> ; après retours, <span class="kpi">24,91 % du CA net de retours</span> <span class="src">q04</span>. Elle est peut-être sous-estimée, car on ignore si les articles retournés sont revendus <span class="src">contexte.md</span>.</li>
+  <li>Après coût d'acquisition, les sources dégagent <span class="kpi">165 240,71 €</span> de résultat <span class="src">q05</span>. Pour les seules sources payantes, il atteint 3,23 € par euro de coût <span class="src">q08</span>. Le paid search concentre <span class="kpi">80,4 %</span> du coût d'acquisition rattaché aux commandes, pour 8,2 % du résultat <span class="src">q08</span>.</li>
+  <li>Le site perd <span class="kpi">92,8 %</span> de ses visites avant l'ajout au panier <span class="src">q06</span>. Les données de trafic semblent toutefois fixées d'avance, et ce chiffre reste à confirmer.</li>
+  <li>Deux décisions proposées : en priorité, <strong>tester une baisse du paid search</strong> ; en dernier, <strong>réduire les retours sur les Ordinateurs</strong>, une piste fragile (14 retours) qui peut ajouter au plus 1,49 point de marge <span class="src">q07 · q08</span>.</li>
+</ol>
+</div>
+
+<!-- ============ MÉTHODE ============ -->
+<h2>Les chiffres clés sont recoupés là où c'était possible ; les règles sont écrites et les anomalies traitées</h2>
+
+<h3>Ce qui a été vérifié</h3>
+<ul>
+  <li>Aucune ligne ne manque par rapport à la documentation : les nombres de lignes des 9 fichiers sont identiques, dans les fichiers bruts comme dans la base <span class="src">q01</span>.</li>
+  <li>Trois analyses ont été calculées <strong>par deux voies indépendantes</strong> (fichiers bruts et base de données), qui donnent les mêmes chiffres au centime : le CA <span class="src">q03</span>, la marge <span class="src">q04</span> et le résultat d'acquisition <span class="src">q05</span>. Les autres n'ont été calculées que par une voie : la conversion sur les fichiers bruts <span class="src">q06</span>, les retours par catégorie et les chiffres dérivés sur la base <span class="src">q07 · q08</span>.</li>
+  <li>Chaque chiffre de ce rapport provient d'une requête exécutée et conservée, que l'on peut relancer pour retrouver le même résultat <span class="src">q01–q08</span>.</li>
+</ul>
+
+<h3>Règles appliquées (ce ne sont pas des anomalies)</h3>
+<table>
+  <thead><tr><th>Règle</th><th class="n">Effet</th><th>Preuve</th></tr></thead>
+  <tbody>
+    <tr><td>Les ventes annulées sont exclues du CA (elles n'ont pas abouti)</td><td class="n">488 lignes retenues après dédoublonnage · 48 810,82 €</td><td class="src">q02</td></tr>
+    <tr><td>Période d'analyse : ventes datées du 1<sup>er</sup> janvier 2024 au 31 décembre 2025 inclus</td><td class="n">54 lignes livrées hors période · 5 560,18 €</td><td class="src">q02</td></tr>
+    <tr><td><strong>CA avant retours</strong> = somme des montants encaissés (remise déduite) des lignes de vente livrées, datées de la période ; <strong>CA net de retours</strong> = CA avant retours moins les remboursements liés à ces mêmes ventes</td><td class="n">874 240,16 € − 82 380,18 € = 791 859,98 €</td><td class="src">q02</td></tr>
+    <tr><td>Les frais de traitement des retours sont un coût : ils ne sont pas déduits du CA</td><td class="n">5 525,56 €</td><td class="src">q04</td></tr>
+    <tr><td>Hypothèse prudente : le coût des articles retournés n'est pas considéré comme récupéré</td><td class="n">—</td><td class="src">contexte.md</td></tr>
+    <tr><td>Acquisition : une commande sans date de vente valide dans la période est exclue, et son coût est signalé à part</td><td class="n">30 commandes · 239,49 €</td><td class="src">q05</td></tr>
+    <tr><td>Acquisition : une commande entièrement annulée garde son coût, avec un CA nul</td><td class="n">258 commandes · 1 775,36 €</td><td class="src">q05</td></tr>
+  </tbody>
+</table>
+
+<h3>Vraies anomalies détectées, et leur traitement</h3>
+<table class="wrap">
+  <thead><tr><th>Anomalie</th><th class="n">Ampleur</th><th>Traitement</th><th>Preuve</th></tr></thead>
+  <tbody>
+    <tr><td colspan="4" class="tbv">« Brut » = compté sur le fichier d'origine (q01) ; « retenu » = compté après dédoublonnage et application des règles (q02).</td></tr>
+    <tr><td>Lignes de vente copiées en double</td><td class="n">172 lignes brutes · 18 747,58 €</td><td>Retirées avant tout calcul</td><td class="src">q01 · q02</td></tr>
+    <tr><td>Dates de vente impossibles (ex. 30 février)</td><td class="n">72 lignes brutes ; 67 lignes livrées après dédoublonnage · 6 648,50 €</td><td>Exclues, sans inventer de date</td><td class="src">q01 · q02</td></tr>
+    <tr><td>Montant de vente stocké en texte, dont des virgules décimales</td><td class="n">130 valeurs brutes</td><td>Converti sans perte (8 779 lignes brutes sur 8 779)</td><td class="src">q01 · q02</td></tr>
+    <tr><td>Statut écrit de plusieurs façons (« livree », « Livrée », « LIVREE »…)</td><td class="n">175 lignes brutes</td><td>Normalisé avant le filtre</td><td class="src">q01</td></tr>
+    <tr><td>Remise saisie en deux unités (fraction ou pourcentage)</td><td class="n">87 lignes brutes</td><td>Normalisée ; le montant de vente stocké est cohérent</td><td class="src">q01</td></tr>
+    <tr><td>Lignes de vente rattachées à un client inconnu</td><td class="n">132 lignes brutes</td><td>Gardées dans le CA, signalées</td><td class="src">q01</td></tr>
+    <tr><td>Marge enregistrée incohérente</td><td class="n">2 lignes retenues · 0,02 €</td><td>Marge recalculée</td><td class="src">q04</td></tr>
+    <tr><td>Date d'acquisition différente de la date de vente</td><td class="n">128 commandes</td><td>Date de la vente retenue</td><td class="src">q05</td></tr>
+    <tr><td>Taux du tunnel de conversion constants mois après mois, volumes recalculables à partir de taux fixes</td><td class="n">48 lignes sur 48</td><td>Signalé ; à faire confirmer</td><td class="src">q06</td></tr>
+  </tbody>
+</table>
+
+<h3>Limites à garder en tête</h3>
+<ul>
+  <li>On ne sait pas si les articles retournés sont remis en stock ou revendus : <strong>la marge après retours est peut-être sous-estimée</strong> <span class="src">contexte.md</span>.</li>
+  <li>Les retours des ventes du 29 au 31 décembre 2025 peuvent être incomplets : le délai de retour observé va jusqu'à 21 jours, et le dernier retour connu date du 18 janvier 2026. Cela concerne 8 644,98 € de CA avant retours <span class="src">q08</span>.</li>
+  <li>Certaines lignes à date impossible appartiennent peut-être à 2024-2025 (6 648,50 € en jeu) <span class="src">contexte.md · q02</span>.</li>
+  <li>On ne sait pas si des ventes annulées avaient été encaissées puis remboursées, ni si le coût d'acquisition d'une commande annulée est remboursable <span class="src">contexte.md</span>.</li>
+  <li>Le résultat après acquisition <strong>n'est pas le bénéfice de l'entreprise</strong>, et chaque commande est attribuée entièrement à une seule source <span class="src">contexte.md · q05</span>.</li>
+  <li>Le trafic ne couvre que le site (ni magasin ni place de marché), et ses commandes comprennent peut-être les annulées : il n'est jamais comparé au CA <span class="src">q06</span>.</li>
+</ul>
+
+<!-- ============ CONSTATS ============ -->
+<h2>Cinq constats</h2>
+
+<div class="finding">
+  <span class="axis">Performance</span>
+  <h3>1. Le CA net de retours progresse de 20,4 % en un an</h3>
+  <p>Le CA avant retours passe de <strong>395 588,50 €</strong> en 2024 à <strong>478 651,66 €</strong> en 2025 (+21,0 %). Le CA net de retours passe de <strong>359 222,35 €</strong> à <strong>432 637,63 €</strong> (<span class="kpi">+20,4 %</span>). Les remboursements augmentent donc un peu plus vite que les ventes.</p>
+  <p><strong>Réserve :</strong> le CA net 2025 peut encore baisser légèrement. Les ventes du 29 au 31 décembre 2025 (8 644,98 € de CA avant retours, 1,81 % du CA avant retours 2025) n'ont pas encore eu le délai de retour maximal observé de 21 jours. Leur taux de remboursement observé (3,25 %) est d'ailleurs inférieur à celui du reste de 2025 (9,73 %) <span class="src">q08</span>.</p>
+  <p class="src">Preuve : q02 (montants par année, recoupés en q03) · q08 (évolutions et réserve)</p>
+</div>
+
+<div class="finding">
+  <span class="axis">Performance</span>
+  <h3>2. Les retours font passer la marge de 32,62 % du CA avant retours à 24,91 % du CA net de retours</h3>
+  <p>Avant retours, la marge vaut <strong>285 172,47 €</strong>, soit 32,62 % du CA avant retours. Après les remboursements (82 380,18 €), elle tombe à 202 792,29 €, soit 25,61 % du CA net de retours. Après les frais de traitement (5 525,56 €), il reste <strong>197 266,73 €</strong>, soit <span class="kpi">24,91 % du CA net de retours</span>. Les deux taux n'ont pas la même base : le premier se rapporte au CA avant retours, les deux autres au CA net.</p>
+  <p>Cette marge après retours est peut-être <strong>sous-estimée</strong> : on ignore si les articles retournés sont revendus, et leur coût est compté comme perdu, par prudence <span class="src">contexte.md</span>.</p>
+
+  <figure>
+    <figcaption>Du CA avant retours à la marge finale : après le coût des ventes, les remboursements sont la principale perte</figcaption>
+    <div class="legend"><span style="--c: var(--series-1)">Montant restant</span><span style="--c: var(--series-2)">Déduction</span></div>
+    <div id="chart-waterfall" role="img" aria-label="Cascade : CA avant retours 874 240,16 euros, moins coût des ventes 589 067,69, égale marge avant retours 285 172,47, moins remboursements 82 380,18, moins frais de traitement 5 525,56, égale marge finale 197 266,73 euros."></div>
+    <p class="chart-note">Le CA net de retours (791 859,98 €) est le CA avant retours moins les remboursements. Source : q04 (requête BM06, base DuckDB).</p>
+    <details><summary>Voir les données du graphique</summary>
+      <table>
+        <tr><th>Étape</th><th class="n">Montant</th></tr>
+        <tr><td>CA avant retours</td><td class="n">874 240,16 €</td></tr>
+        <tr><td>− Coût des ventes</td><td class="n">589 067,69 €</td></tr>
+        <tr><td>= Marge avant retours</td><td class="n">285 172,47 €</td></tr>
+        <tr><td>− Remboursements</td><td class="n">82 380,18 €</td></tr>
+        <tr><td>− Frais de traitement des retours</td><td class="n">5 525,56 €</td></tr>
+        <tr><td>= Marge après tous les effets des retours</td><td class="n">197 266,73 €</td></tr>
+      </table>
+    </details>
+  </figure>
+  <p class="src">Preuve : q04 (marge à trois niveaux, identique en base et en fichiers bruts)</p>
+</div>
+
+<div class="finding">
+  <span class="axis">Acquisition</span>
+  <h3>3. Les sources payantes dégagent 3,23 € de résultat par euro de coût d'acquisition</h3>
+  <p>Les 4 470 commandes retenues dégagent <strong>197 266,73 €</strong> de marge après retours, pour <strong>32 026,02 €</strong> de coût d'acquisition rattaché aux commandes. Le résultat après acquisition atteint donc <span class="kpi">165 240,71 €</span> <span class="src">q05</span>. Ce n'est pas le bénéfice de l'entreprise : les autres charges n'y figurent pas.</p>
+  <p>Sur ce total, 61 747,03 € viennent de sources sans coût (direct et organique). Les sources payantes (affiliation, email, paid search, social) dégagent 103 493,68 € pour 32 026,02 € de coût, soit <span class="kpi">3,23 € de résultat par euro de coût</span> <span class="src">q08</span>.</p>
+  <p class="src">Preuve : q05 (périmètre corrigé : 30 commandes sans date valide exclues, 239,49 € signalés à part) · q08 (sources sans coût et sources payantes)</p>
+</div>
+
+<div class="finding">
+  <span class="axis">Acquisition</span>
+  <h3>4. Le paid search concentre 80 % du coût d'acquisition rattaché aux commandes pour 8 % du résultat</h3>
+  <p>Le paid search représente <strong>25 732,95 €</strong> de coût d'acquisition rattaché aux commandes (80,4 % du total) pour 13 486,00 € de résultat (8,2 %), soit <span class="kpi">0,52 € de résultat par euro de coût</span> <span class="src">q05 · q08</span>. À l'inverse, l'email ne représente que 151,18 € de coût (0,5 %) pour un résultat de 430,73 € par euro <span class="src">q05 · q08</span>. Ce ratio vient surtout de son coût quasi nul : rien ne garantit qu'il se maintiendrait avec plus de dépenses.</p>
+  <p>Le coût d'acquisition ne comprend que les dépenses <strong>rattachées à une commande</strong>. Les dépenses qui n'ont produit aucune commande (par exemple des clics sans achat) n'y figurent pas <span class="src">contexte.md</span>.</p>
+
+  <figure>
+    <figcaption>Où va le coût d'acquisition rattaché aux commandes, et d'où vient le résultat</figcaption>
+    <div class="legend"><span style="--c: var(--series-1)">Part du coût d'acquisition rattaché aux commandes</span><span style="--c: var(--series-2)">Part du résultat après acquisition</span></div>
+    <div id="chart-sources" role="img" aria-label="Barres par source. Paid search : 80,4 % du coût, 8,2 % du résultat. Affiliation : 11,8 % et 4,5 %. Social : 7,3 % et 10,5 %. Email : 0,5 % et 39,4 %. Direct : 0 % et 17,4 %. Organique : 0 % et 19,9 %."></div>
+    <p class="chart-note">Direct et organique n'ont pas de coût d'acquisition : leur résultat par euro n'est pas calculable. Le ratio de l'email (430,73 € de résultat par euro) repose sur seulement 151,18 € de coût <span class="src">q05</span>. Chaque commande est attribuée entièrement à une seule source, et cette attribution est prise telle quelle <span class="src">q05</span>. Source : q08 (requête D02), à partir du périmètre corrigé de q05.</p>
+    <details><summary>Voir les données du graphique</summary>
+      <table>
+        <tr><th>Source</th><th class="n">Coût d'acquisition rattaché</th><th class="n">Part du coût</th><th class="n">Résultat</th><th class="n">Part du résultat</th><th class="n">Résultat par €</th></tr>
+        <tr><td>paid_search</td><td class="n">25 732,95 €</td><td class="n">80,4 %</td><td class="n">13 486,00 €</td><td class="n">8,2 %</td><td class="n">0,52</td></tr>
+        <tr><td>affiliation</td><td class="n">3 791,46 €</td><td class="n">11,8 %</td><td class="n">7 504,25 €</td><td class="n">4,5 %</td><td class="n">1,98</td></tr>
+        <tr><td>social</td><td class="n">2 350,43 €</td><td class="n">7,3 %</td><td class="n">17 385,74 €</td><td class="n">10,5 %</td><td class="n">7,40</td></tr>
+        <tr><td>email</td><td class="n">151,18 €</td><td class="n">0,5 %</td><td class="n">65 117,69 €</td><td class="n">39,4 %</td><td class="n">430,73</td></tr>
+        <tr><td>direct</td><td class="n">0,00 €</td><td class="n">0,0 %</td><td class="n">28 807,11 €</td><td class="n">17,4 %</td><td class="n">non calculable</td></tr>
+        <tr><td>organique</td><td class="n">0,00 €</td><td class="n">0,0 %</td><td class="n">32 939,92 €</td><td class="n">19,9 %</td><td class="n">non calculable</td></tr>
+      </table>
+    </details>
+  </figure>
+  <p class="src">Preuve : q05 (coût, résultat et résultat par euro, par source) · q08 (parts)</p>
+</div>
+
+<div class="finding">
+  <span class="axis">Conversion</span> <span class="axis">Qualité des données</span>
+  <h3>5. Le site perd 92,8 % des visites avant le panier, mais ce chiffre doit être confirmé</h3>
+  <p>Sur deux ans, le site compte 163 406 visites, 11 764 ajouts au panier et 3 018 commandes <span class="src">q06</span>. Ce sont trois totaux mensuels distincts, pas un suivi visite par visite. Rapportés l'un à l'autre, ils donnent 7,20 % d'ajouts au panier par visite, puis 25,65 % de commandes par ajout au panier <span class="src">q06</span>. Le tunnel perd donc <span class="kpi">92,8 %</span> à l'entrée, et 74,35 % au panier : la perte se joue d'abord à l'entrée.</p>
+  <p>Ces <strong>3 018 commandes du site</strong> ne se comparent pas aux <strong>4 470 commandes retenues dans l'analyse d'acquisition</strong> <span class="src">q05</span>. Les premières ne concernent que le site et comprennent peut-être des annulations <span class="src">q06</span> ; les secondes couvrent tous les canaux.</p>
+  <div class="warn"><strong>À confirmer avant toute décision :</strong> les taux du tunnel sont constants mois après mois, et les volumes se recalculent exactement à partir de taux fixes (48 lignes sur 48). Ces données se comportent comme des valeurs fixées d'avance, pas comme une mesure. Elles donnent un ordre de grandeur, pas une tendance.</div>
+  <p class="src">Preuve : q06 (fichier de trafic uniquement : site seul, jamais comparé au CA)</p>
+</div>
+
+<!-- ============ RECOMMANDATIONS ============ -->
+<h2>Deux décisions proposées, par ordre de priorité</h2>
+<p class="tbv">Les responsables et les échéances sont des propositions, à valider par le comité.</p>
+
+<div class="reco">
+  <h3>Priorité 1 — Tester une baisse du coût d'acquisition rattaché aux commandes du paid search, et développer l'email</h3>
+  <table>
+    <tr><td>Constat</td><td>Le paid search représente 80,4 % du coût d'acquisition rattaché aux commandes, pour 8,2 % du résultat, soit 0,52 € de résultat par euro de coût <span class="src">q05 · q08</span>. L'email affiche 430,73 € de résultat par euro, mais sur un coût minime : 151,18 € <span class="src">q05</span>.</td></tr>
+    <tr><td>Impact</td><td>Coût d'acquisition rattaché aux commandes en jeu : 25 732,95 € de paid search <span class="src">q05</span>. Les dépenses de paid search qui n'ont produit aucune commande n'y figurent pas. Risque à mesurer : une partie des 13 486,00 € de résultat qu'apporte aujourd'hui le paid search <span class="src">q05</span>. Le test dira quelle part des commandes disparaît réellement.</td></tr>
+    <tr><td>Effort</td><td>Faible : réglage des campagnes et des envois d'emails, sans investissement technique <span class="tbv">(appréciation à valider)</span>.</td></tr>
+    <tr><td>KPI</td><td>Résultat après acquisition par euro de coût d'acquisition rattaché aux commandes, par source et pour l'ensemble des sources payantes (références : paid search 0,52 <span class="src">q05</span> ; sources payantes 3,23 <span class="src">q08</span>) ; nombre de commandes paid search et email.</td></tr>
+    <tr><td>Responsable</td><td class="tbv">Proposition : direction marketing / acquisition.</td></tr>
+    <tr><td>Échéance</td><td class="tbv">Proposition : test sur un trimestre, puis bilan au comité.</td></tr>
+  </table>
+</div>
+
+<div class="reco">
+  <h3>Priorité 2 (dernière) — Réduire les retours sur les Ordinateurs, une piste fragile qui repose sur 14 retours</h3>
+  <table>
+    <tr><td>Constat</td><td>Dans la catégorie Ordinateurs, les remboursements atteignent 19,38 % du CA avant retours, mais <strong>sur 14 retours seulement</strong> : 8 pour produit défectueux, 6 pour erreur de commande <span class="src">q07</span>. Ces retours portent sur 28 lignes de vente retenues en 2024 et 52 en 2025 <span class="src">q08</span>. Ce constat prolonge le constat 2 sur la marge.</td></tr>
+    <tr><td>Pourquoi cette catégorie</td><td>C'est la catégorie dont la <strong>part du CA remboursée est la plus forte</strong> <span class="src">q07</span>. D'autres lectures sont possibles : en montant remboursé, Accessoires high-tech arrive en tête (19 014,62 €, 183 retours) ; en nombre de retours, Vêtements (253) <span class="src">q07</span>. Le choix du critère revient au comité.</td></tr>
+    <tr><td>Impact</td><td>Plafond théorique : sans ces retours, la marge finale passerait de 24,91 % à 26,40 % du CA net de retours, soit +1,49 point <span class="src">q08</span>. Les retours Ordinateurs représentent 15 968,89 €, soit 18,2 % de la baisse de marge due aux retours <span class="src">q08</span>. Ce gain est peut-être surestimé, puisqu'on ignore si les articles retournés sont revendus <span class="src">contexte.md</span>.</td></tr>
+    <tr><td>Effort</td><td>Moyen : qualité fournisseur pour les défauts, fiches produit et aide au choix pour les erreurs de commande <span class="tbv">(appréciation à valider)</span>.</td></tr>
+    <tr><td>KPI</td><td>Part du CA Ordinateurs remboursée, <strong>suivie par année</strong> (références : 20,92 % en 2024, 18,62 % en 2025 <span class="src">q08</span>) ; nombre de retours pour défaut et pour erreur de commande.</td></tr>
+    <tr><td>Responsable</td><td class="tbv">Proposition : responsable de la catégorie high-tech, avec la qualité fournisseurs.</td></tr>
+    <tr><td>Échéance</td><td class="tbv">Proposition : diagnostic des 14 retours d'abord, puis suivi annuel (le volume est trop faible pour un suivi trimestriel).</td></tr>
+  </table>
+</div>
+
+<!-- ============ FEUILLE DE ROUTE IA ============ -->
+<h2>Feuille de route IA : automatiser les contrôles, puis lire les retours clients</h2>
+<div class="cols">
+  <div class="box">
+    <h3>Cas 1 — Contrôle automatique de la qualité des données à chaque chargement</h3>
+    <p><strong>Données nécessaires :</strong> fichiers de ventes, retours, acquisition et trafic ; règles écrites dans <code>contexte.md</code>.</p>
+    <p><strong>Bénéfice attendu :</strong> repérer dès leur arrivée les doublons, les dates impossibles, les statuts mal écrits ou les taux figés. Ces anomalies ont écarté 172 lignes copiées en double et 67 lignes livrées à date impossible <span class="src">q02</span>, et révélé un tunnel de conversion figé <span class="src">q06</span>.</p>
+    <p><strong>Risques :</strong> fausses alertes ; règle mal traduite en requête ; tentation de laisser l'IA « corriger » seule. Chaque alerte doit renvoyer à une requête qu'un humain relit.</p>
+  </div>
+  <div class="box">
+    <h3>Cas 2 — Lecture des avis et des motifs de retour pour détecter les défauts produits</h3>
+    <p><strong>Données nécessaires :</strong> motifs de retour, avis clients (1 224 avis <span class="src">q01</span>), catalogue produits.</p>
+    <p><strong>Bénéfice attendu :</strong> repérer plus tôt les produits défectueux. Ce motif pèse déjà 27,35 % des remboursements, et 8 des 14 retours Ordinateurs <span class="src">q07</span>.</p>
+    <p><strong>Risques :</strong> le motif déclaré ne dit pas toujours la vraie cause <span class="src">q01</span> ; des données personnelles peuvent se trouver dans les commentaires ; les petits volumes (14 retours) donnent des conclusions fragiles.</p>
+  </div>
+</div>
+
+<!-- ============ NE PAS CONFIER À L'IA ============ -->
+<h2>Ce qu'il ne faut pas confier à l'IA : les règles, les arbitrages et les décisions</h2>
+<ul>
+  <li><strong>Définir les règles du métier</strong> (ce qu'est le CA, la période, le sort des annulées) : c'est au métier de les écrire. L'IA les applique.</li>
+  <li><strong>Trancher une anomalie</strong> (garder ou exclure une vente, corriger une marge) sans validation humaine.</li>
+  <li><strong>Décider des dépenses d'acquisition</strong> ou d'un arrêt de campagne : l'IA éclaire la décision, le comité la prend.</li>
+  <li><strong>Publier un chiffre sans requête vérifiée.</strong> Pendant cet audit, la première version de l'analyse d'acquisition comptait le coût de commandes sans date de vente valide dans la période : 14 hors période et 16 à date impossible. L'erreur a été signalée lors d'une relecture assistée par l'IA (Claude), puis vérifiée par une requête <span class="src">q05</span>.</li>
+  <li><strong>Interpréter des données douteuses comme une tendance</strong>, par exemple les taux de trafic figés <span class="src">q06</span>.</li>
+  <li><strong>Manipuler les données personnelles des clients.</strong> Pendant cet audit, les colonnes nom et email n'ont été lues que pour compter les valeurs vides <span class="src">q01, R12</span>, sans afficher aucune valeur.</li>
+</ul>
+
+<footer>
+  Sources : base DuckDB <code>donnees/pixelshope_ia.duckdb</code> (lecture seule) et fichiers CSV de <code>donnees/</code>. Requêtes : <code>requetes/q01</code> (qualité) · <code>q02</code> (CA) · <code>q03</code> (comparaison CSV / base) · <code>q04</code> (marge) · <code>q05</code> (acquisition) · <code>q06</code> (conversion) · <code>q07</code> (retours par catégorie) · <code>q08</code> (chiffres dérivés). Règles : <code>contexte.md</code>.
+</footer>
+
+</main>
+
+<script>
+(function () {
+  const NS = "http://www.w3.org/2000/svg";
+  const fmtEUR = v => v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+  const el = (name, attrs, parent) => {
+    const n = document.createElementNS(NS, name);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(n);
+    return n;
+  };
+  const text = (parent, x, y, str, attrs = {}) => { const t = el("text", { x, y, ...attrs }, parent); t.textContent = str; return t; };
+  const tip = (node, str) => { const t = el("title", {}, node); t.textContent = str; };
+
+  /* ---------- Graphique 1 : cascade de la marge (q04) ---------- */
+  const steps = [
+    { label: "CA avant retours", v: 874240.16, type: "total" },
+    { label: "Coût des ventes", v: -589067.69, type: "delta" },
+    { label: "Marge avant retours", v: 285172.47, type: "total" },
+    { label: "Remboursements", v: -82380.18, type: "delta" },
+    { label: "Frais de traitement", v: -5525.56, type: "delta" },
+    { label: "Marge finale", v: 197266.73, type: "total" }
+  ];
+  (function waterfall() {
+    const host = document.getElementById("chart-waterfall");
+    const W = 860, H = 330, m = { t: 30, r: 10, b: 52, l: 10 };
+    const iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const max = 874240.16;
+    const y = v => m.t + ih - (v / max) * ih;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%" }, host);
+    el("line", { x1: m.l, x2: W - m.r, y1: y(0), y2: y(0), class: "grid" }, svg);
+    const slot = iw / steps.length, bw = Math.min(88, slot * 0.62);
+    let run = 0;
+    steps.forEach((s, i) => {
+      let top, bottom;
+      if (s.type === "total") { top = s.v; bottom = 0; run = s.v; }
+      else { top = run; bottom = run + s.v; run = bottom; }
+      const x = m.l + i * slot + (slot - bw) / 2;
+      const yTop = y(top), h = Math.max(2, y(bottom) - y(top));
+      const r = el("rect", { x, y: yTop, width: bw, height: h, rx: 4, class: "bar",
+        fill: s.type === "total" ? "var(--series-1)" : "var(--series-2)" }, svg);
+      tip(r, `${s.label} : ${s.type === "delta" ? "− " : ""}${fmtEUR(Math.abs(s.v))}`);
+      text(svg, x + bw / 2, yTop - 8, (s.type === "delta" ? "− " : "") + Math.round(Math.abs(s.v)).toLocaleString("fr-FR") + " €",
+        { "text-anchor": "middle", "font-weight": 600 });
+      const words = s.label.split(" ");
+      const mid = Math.ceil(words.length / 2);
+      text(svg, x + bw / 2, H - m.b + 20, words.slice(0, mid).join(" "), { "text-anchor": "middle", class: "muted" });
+      if (words.length > 1) text(svg, x + bw / 2, H - m.b + 36, words.slice(mid).join(" "), { "text-anchor": "middle", class: "muted" });
+      if (i < steps.length - 1) {
+        const nx = m.l + (i + 1) * slot + (slot - bw) / 2;
+        el("line", { x1: x + bw, x2: nx, y1: y(run), y2: y(run), class: "grid", "stroke-dasharray": "3 3" }, svg);
+      }
+    });
+  })();
+
+  /* ---------- Graphique 2 : part du coût vs part du résultat (q08 D02) ---------- */
+  const sources = [
+    { s: "paid_search", cout: 80.4, res: 8.2 },
+    { s: "affiliation", cout: 11.8, res: 4.5 },
+    { s: "social", cout: 7.3, res: 10.5 },
+    { s: "email", cout: 0.5, res: 39.4 },
+    { s: "direct", cout: 0.0, res: 17.4 },
+    { s: "organique", cout: 0.0, res: 19.9 }
+  ];
+  (function paired() {
+    const host = document.getElementById("chart-sources");
+    const rowH = 46, bh = 15, gap = 2;
+    const W = 860, m = { t: 8, r: 70, b: 26, l: 110 };
+    const H = m.t + m.b + sources.length * rowH;
+    const iw = W - m.l - m.r;
+    const x = p => m.l + (p / 100) * iw;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%" }, host);
+    [0, 25, 50, 75, 100].forEach(p => {
+      el("line", { x1: x(p), x2: x(p), y1: m.t, y2: H - m.b, class: "grid" }, svg);
+      text(svg, x(p), H - 8, p + " %", { "text-anchor": "middle", class: "muted" });
+    });
+    sources.forEach((d, i) => {
+      const y0 = m.t + i * rowH + (rowH - (2 * bh + gap)) / 2;
+      text(svg, m.l - 10, y0 + bh + 5, d.s, { "text-anchor": "end" });
+      [["cout", "var(--series-1)", "Part du coût"], ["res", "var(--series-2)", "Part du résultat"]].forEach(([k, c, lab], j) => {
+        const yy = y0 + j * (bh + gap);
+        const w = Math.max(d[k] > 0 ? 3 : 0, x(d[k]) - m.l);
+        if (w > 0) {
+          const r = el("rect", { x: m.l, y: yy, width: w, height: bh, rx: 4, fill: c, class: "bar" }, svg);
+          tip(r, `${d.s} — ${lab} : ${d[k].toLocaleString("fr-FR")} %`);
+        }
+        text(svg, m.l + w + 6, yy + bh - 3, d[k].toLocaleString("fr-FR", { minimumFractionDigits: 1 }) + " %", { class: j ? "" : "muted" });
+      });
+    });
+  })();
+})();
+</script>
+</body>
+</html>

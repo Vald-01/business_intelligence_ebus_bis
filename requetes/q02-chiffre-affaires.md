@@ -131,12 +131,26 @@ Contrôle 24 mois avec ventes / 24 mois dans le calendrier sur la période ; `mi
 **Règles manquantes / interprétations appliquées, à valider**
 
 1. Rattachement du remboursement au **mois de la vente retenue** : le contexte dit « liés à ces mêmes ventes, quelle que soit la date du retour » mais ne précise pas explicitement le mois d'affichage. Si le métier veut le mois du retour, les tableaux mensuels changeront.
+
+   **Suite donnée :** Tranché : chaque remboursement est rattaché au mois et à l'année de la vente, contexte.md, « Les règles du métier », « Résultats par mois et par année » (l. 58).
 2. Copie exacte = `SELECT DISTINCT *` est appliqué à la CTE `raw`, qui contient les colonnes source **plus** la colonne calculée `mv` ; `mv` étant une fonction déterministe de `montant_vente`, le résultat est identique à un `DISTINCT` sur les seules colonnes source, ce que B03b vérifie séparément. Si une normalisation devait précéder le dédoublonnage, la définition changerait ; le contexte ne le prévoit pas.
+
+   **Suite donnée :** Tranché : copies exactes retirées par `SELECT DISTINCT` avant tout calcul, contexte.md, « Les règles du métier », « Doublons » (l. 53) ; confirmé dans contexte.md, « Ce que nous avons appris » (l. 79).
 3. Dates impossibles exclues et chiffrées, sans imputation ; le contexte ne dit pas si elles doivent faire l'objet d'un tableau séparé.
+
+   **Suite donnée :** Tranché : les exclure sans inventer de date et indiquer leur nombre et leur montant, contexte.md, « Les règles du métier » (l. 55) ; c'est fait dans l'entonnoir (étape 3). Aucun tableau séparé n'est exigé.
 4. Bornes de période traitées comme **incluses** (« du … au … ») ; le contexte ne précise pas. À valider.
+
+   **Suite donnée :** Tranché : « Les deux dates sont incluses », contexte.md, « Les règles du métier », « Période d'analyse » (l. 50).
 5. Les 1 077,43 € de remboursements sur ventes exclues ne sont pas déduits, conformément à la règle ; ils sont seulement signalés.
+
+   **Suite donnée :** Tranché : on ne déduit que les remboursements des ventes retenues, contexte.md, « Les règles du métier », « Retours » (l. 56).
 6. Clients orphelins gardés dans le CA total, conformément au contexte ; aucune analyse par client demandée.
+
+   **Suite donnée :** Tranché : contexte.md, « Les règles du métier », « Clients introuvables » (l. 57).
 7. Marge non calculée ; les deux lignes à marge incohérente de Q01 restent un doute ouvert pour un calcul ultérieur.
+
+   **Suite donnée :** Tranché : marge recalculée sans utiliser la colonne enregistrée, contexte.md, « Les règles du métier », « Marge » (l. 59) ; calcul fait dans q04.
 
 **La vérification**
 

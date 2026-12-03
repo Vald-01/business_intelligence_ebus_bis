@@ -156,6 +156,8 @@ Vérification fournie : `8 779 − 781 = 7 998` ; `954 007,24 − 79 767,08 = 87
 - Tous les écarts non nuls sont de l'ordre de `2e−13` à `1e−9` €. Ils viennent de l'ordre d'accumulation des `DOUBLE` entre table DuckDB et lecture CSV, pas d'une différence de données. Ces résidus sont des artefacts d'accumulation en virgule flottante ; les écarts par année et par mois ne doivent pas être additionnés comme un contrôle d'addition. Au centime près, tous les écarts sont nuls.
 - Les interprétations de Q02 restent applicables des deux côtés : remboursement rattaché au mois de la vente retenue, copies exactes définies avant normalisation de `montant_vente`, bornes incluses, dates impossibles exclues sans imputation, marge non calculée.
 
+  **Suite donnée :** Toutes tranchées dans contexte.md, « Les règles du métier » : rattachement au mois de la vente (l. 58), copies exactes (l. 53), bornes incluses (l. 50), dates impossibles exclues (l. 55), marge recalculée (l. 59, calculée dans q04).
+
 **La vérification**
 
 - C01 reproduit l'entonnoir CSV : 8 779 − 781 = 7 998 et 954 007,24 − 79 767,08 = 874 240,16 €.
