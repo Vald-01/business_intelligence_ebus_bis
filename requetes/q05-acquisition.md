@@ -194,19 +194,19 @@ Par année, l'écart est exactement le coût des commandes annulées à date val
 
 - SIG02 / SIG03 — Date de référence : la date de `ventes` est utilisée, comme le veut la règle. 128 commandes ont une date `acquisition.date_key` différente ; 98 commandes ont plusieurs `date_key` dans `ventes`.
 
-  **Suite donnée :** Tranché : la date de référence est celle de ventes, contexte.md, « Les règles du métier », « Période » (l. 68) ; les commandes à plusieurs dates suivent la règle « Commandes à plusieurs dates ou mêlant lignes valides et exclues », contexte.md, « Les règles du métier » (l. 70) : retenues si au moins une ligne a une date valide dans la période.
+  **Suite donnée :** Tranché : la date de référence est celle de ventes, contexte.md, « Les règles du métier », règle « Période » ; les commandes à plusieurs dates suivent la règle « Commandes à plusieurs dates ou mêlant lignes valides et exclues », contexte.md, « Les règles du métier », règle « Commandes à plusieurs dates ou mêlant lignes valides et exclues » : retenues si au moins une ligne a une date valide dans la période.
 - SIG04 — 91 commandes mêlent des lignes retenues et des lignes à date exclue. Elles sont **retenues** (au moins une date valide), et leur coût de 720,49 € est compté une fois. Les 8 501,08 € de CA de leurs lignes à date exclue ne sont pas dans le CA, conformément à q02.
 
-  **Suite donnée :** Tranché : règles appliquées ligne par ligne, commande retenue et coût d'acquisition compté une seule fois, en entier, contexte.md, « Les règles du métier », « Commandes à plusieurs dates ou mêlant lignes valides et exclues » (l. 70).
+  **Suite donnée :** Tranché : règles appliquées ligne par ligne, commande retenue et coût d'acquisition compté une seule fois, en entier, contexte.md, « Les règles du métier », règle « Commandes à plusieurs dates ou mêlant lignes valides et exclues ».
 - SIG07 / SIG08 — On ne sait pas si les lignes annulées ont été encaissées, ni si le coût d'acquisition d'une commande annulée est remboursable (`contexte.md`, « Ce que nous ne savons pas »). La règle « coût compté » est appliquée telle quelle.
 
-  **Suite donnée :** Laissé ouvert, et écrit comme tel dans contexte.md, « Ce que nous ne savons pas » (l. 87 et l. 90) ; la règle « coût compté » est appliquée (contexte.md, « Les règles du métier », l. 67).
+  **Suite donnée :** Laissé ouvert, et écrit comme tel dans contexte.md, « Ce que nous ne savons pas », points « lignes annulées encaissées puis remboursées ? » et « coût d'acquisition d'une commande annulée remboursable ? » ; la règle « coût compté » est appliquée (contexte.md, « Les règles du métier », règle « Commandes entièrement annulées ».
 - SIG09 — Remboursements et frais hors périmètre (1 077,43 € et 79,38 €) : signalés, non déduits.
 
-  **Suite donnée :** Tranché : seuls les remboursements et frais des ventes retenues sont déduits, contexte.md, « Les règles du métier » (l. 56 et l. 63).
+  **Suite donnée :** Tranché : seuls les remboursements et frais des ventes retenues sont déduits, contexte.md, « Les règles du métier », règles « Retours » et « Coût des articles retournés ».
 - SIG13 — **Résolu par cette correction** : le coût des 30 commandes sans date valide n'est plus soustrait du résultat.
 
-  **Suite donnée :** Tranché : contexte.md, « Les règles du métier », « Période » (l. 68) ; correction appliquée dans ce fichier (section « Correction »).
+  **Suite donnée :** Tranché : contexte.md, « Les règles du métier », règle « Période » ; correction appliquée dans ce fichier (section « Correction »).
 
 ---
 

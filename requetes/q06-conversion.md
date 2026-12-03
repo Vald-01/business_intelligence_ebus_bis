@@ -7,7 +7,7 @@
 - Ses `commandes` comprennent peut-être les commandes annulées. Elles ne sont donc **ni comparées au CA, ni rapprochées de `ventes`**.
 - Les taux sont calculés **sur les sommes** (Σ numérateur / Σ dénominateur), pas comme une moyenne de taux mensuels. Cette convention n'est pas écrite dans `contexte.md` : elle est **à valider**.
 
-  **Suite donnée :** Tranché : contexte.md, « Les règles du métier », « Taux de conversion (trafic.csv) » (l. 71).
+  **Suite donnée :** Tranché : contexte.md, « Les règles du métier », règle « Taux de conversion (trafic.csv) ».
 
 **La question** — Par canal (web, mobile) et par année, puis sur les deux ans : combien de visites, d'ajouts au panier et de commandes, avec quels taux de passage ? Où le tunnel perd-il le plus, et combien de fois le web convertit-il mieux que le mobile ?
 
@@ -173,10 +173,10 @@ FROM t JOIN p USING (canal, annee) GROUP BY 1, 2 ORDER BY 1, 2;
 **Règles manquantes / à valider**
 1. Taux calculés sur les sommes, et non comme une moyenne de taux mensuels : convention absente de `contexte.md`.
 
-   **Suite donnée :** Tranché : contexte.md, « Les règles du métier », « Taux de conversion (trafic.csv) » (l. 71).
+   **Suite donnée :** Tranché : contexte.md, « Les règles du métier », règle « Taux de conversion (trafic.csv) ».
 2. Les commandes de `trafic` incluent-elles les annulées ? Inconnu (`contexte.md`). Elles ne sont pas rapprochées de `ventes`.
 
-   **Suite donnée :** Laissé ouvert, et écrit comme tel dans contexte.md, « Ce que nous ne savons pas » (l. 91) : on ne compare pas ces commandes au CA.
+   **Suite donnée :** Laissé ouvert, et écrit comme tel dans contexte.md, « Ce que nous ne savons pas », point « commandes de trafic.csv » : on ne compare pas ces commandes au CA.
 3. Origine des taux fixes et de la marche de janvier 2025 : à demander au propriétaire des données.
 
-   **Suite donnée :** Laissé ouvert, et écrit comme tel dans contexte.md, « Ce que nous ne savons pas » (l. 92) ; la question reste à poser au propriétaire des données. Signalé dans le rapport (constat 5).
+   **Suite donnée :** Laissé ouvert, et écrit comme tel dans contexte.md, « Ce que nous ne savons pas », point « taux du tunnel de trafic.csv » ; la question reste à poser au propriétaire des données. Signalé dans le rapport (constat 5).

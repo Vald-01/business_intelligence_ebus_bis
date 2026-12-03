@@ -263,4 +263,4 @@ Une vente datée après le 2026-01-18 − 21 jours = 2025-12-28 n'a pas encore e
 
 **Limite** — Le délai maximum de 21 jours est celui **observé** dans les données. Rien ne garantit qu'un retour plus tardif soit impossible, et on ne sait pas jusqu'à quelle date le fichier `retours` a été extrait. Le 2026-01-18 est seulement la date du dernier retour présent.
 
-**Suite donnée :** Laissé ouvert, et écrit comme tel dans contexte.md, « Ce que nous ne savons pas » (l. 93).
+**Suite donnée :** Laissé ouvert, et écrit comme tel dans contexte.md, « Ce que nous ne savons pas », point « délai de retour de 21 jours ».

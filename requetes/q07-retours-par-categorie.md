@@ -154,7 +154,7 @@ Ce profil peut refléter la réalité, ou un jeu de données construit. Il faut 
 **Règles manquantes / à valider**
 1. « Catégorie la plus touchée » : le critère retenu est la part du CA remboursée. Le métier peut préférer le montant remboursé (→ Accessoires high-tech) ou le nombre de retours (→ Vêtements, 253).
 
-   **Suite donnée :** Tranché : la catégorie la plus touchée est celle dont les remboursements représentent la plus grande part de son propre CA avant retours, contexte.md, « Les règles du métier » (l. 72) ; ici, Ordinateurs.
+   **Suite donnée :** Tranché : la catégorie la plus touchée est celle dont les remboursements représentent la plus grande part de son propre CA avant retours, contexte.md, « Les règles du métier », règle « Catégorie la plus touchée par les retours » ; ici, Ordinateurs.
 2. Retours sur ventes exclues (12 retours, 1 077,43 €) : non comptés, comme dans q04.
 
-   **Suite donnée :** Tranché : contexte.md, « Les règles du métier », « Retours » (l. 56).
+   **Suite donnée :** Tranché : contexte.md, « Les règles du métier », règle « Retours ».

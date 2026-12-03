@@ -191,31 +191,31 @@ Tous les écarts de cette section sont **CSV − base**. Les rapprochements CMP 
 
 1. **Doute bloquant** — `contexte.md:82` : le traitement des 2 lignes à marge incohérente « reste à décider avant de calculer la marge ». Aucun correctif ni exclusion appliqué ; règle explicite `marge_recalculee = montant_vente converti − cout_total` appliquée. Impact : `vente_id` 2815 et 5313, −0,01 € chacun sur la marge enregistrée, soit 0,02 € des 0,03 € d'écart total. Validation métier requise.
 
-   **Suite donnée :** Tranché : la marge est recalculée sur toutes les ventes retenues, sans utiliser la colonne marge enregistrée, contexte.md, « Les règles du métier », « Marge » (l. 59). Les 2 lignes ne sont ni corrigées ni exclues : leur écart (0,02 €) n'entre pas dans le calcul.
+   **Suite donnée :** Tranché : la marge est recalculée sur toutes les ventes retenues, sans utiliser la colonne marge enregistrée, contexte.md, « Les règles du métier », règle « Marge ». Les 2 lignes ne sont ni corrigées ni exclues : leur écart (0,02 €) n'entre pas dans le calcul.
 2. **`cout_traitement`** : le contexte dit « additionnés par vente_id avant la jointure » et « rattachés au mois et à l'année de la vente », mais n'écrit pas « quelle que soit la date du retour » comme pour les remboursements. Interprétation appliquée : tous les frais liés aux ventes retenues, sans filtre de date. À valider.
 
-   **Suite donnée :** Tranché : « Les frais de traitement des ventes retenues sont tous déduits, quelle que soit la date du retour », contexte.md, « Les règles du métier », « Coût des articles retournés » (l. 63).
+   **Suite donnée :** Tranché : « Les frais de traitement des ventes retenues sont tous déduits, quelle que soit la date du retour », contexte.md, « Les règles du métier », règle « Coût des articles retournés ».
 3. **Bornes incluses** `2024-01-01` → `2025-12-31`, identique à q02 ; non explicité. À valider.
 
-   **Suite donnée :** Tranché : contexte.md, « Les règles du métier », « Période d'analyse » (l. 50).
+   **Suite donnée :** Tranché : contexte.md, « Les règles du métier », règle « Période d'analyse ».
 4. **Copie exacte** : `DISTINCT` sur `raw` = colonnes source + `mv` déterministe ; vérifié équivalent à un `DISTINCT` sur colonnes source dans q02 B03b.
 
-   **Suite donnée :** Tranché : contexte.md, « Les règles du métier », « Doublons » (l. 53) ; contexte.md, « Ce que nous avons appris » (l. 82).
+   **Suite donnée :** Tranché : contexte.md, « Les règles du métier », règle « Doublons » ; contexte.md, « Ce que nous avons appris », point « les doublons de vente_id sont des copies exactes ».
 5. **Dates impossibles** exclues via `TRY_STRPTIME(...) IS NULL`, sans imputation.
 
-   **Suite donnée :** Tranché : contexte.md, « Les règles du métier » (l. 55).
+   **Suite donnée :** Tranché : contexte.md, « Les règles du métier », règle « Dates de vente impossibles ou hors période ».
 6. **Hors périmètre** : 1 077,43 € de remboursements et **79,38 €** de frais de traitement sur ventes exclues, signalés et non déduits.
 
-   **Suite donnée :** Tranché : seuls les remboursements et frais des ventes retenues sont déduits, contexte.md, « Les règles du métier » (l. 56 et l. 63).
+   **Suite donnée :** Tranché : seuls les remboursements et frais des ventes retenues sont déduits, contexte.md, « Les règles du métier », règles « Retours » et « Coût des articles retournés ».
 7. **Clients orphelins** conservés dans le total ; aucune analyse par client demandée.
 
-   **Suite donnée :** Tranché : contexte.md, « Les règles du métier », « Clients introuvables » (l. 57).
+   **Suite donnée :** Tranché : contexte.md, « Les règles du métier », règle « Clients introuvables ».
 8. **Coût des articles retournés non récupéré** : règle explicite du contexte, rappelée comme hypothèse prudente, pas comme doute.
 
-   **Suite donnée :** Déjà écrit : contexte.md, « Les règles du métier » (l. 63) ; la limite correspondante figure dans contexte.md, « Ce que nous ne savons pas » (l. 89).
+   **Suite donnée :** Déjà écrit : contexte.md, « Les règles du métier », règle « Coût des articles retournés » ; la limite correspondante figure dans contexte.md, « Ce que nous ne savons pas », point « articles retournés remis en stock ou revendus ? ».
 9. **Contradiction interne de `contexte.md` non modifié** : `contexte.md:39-40` dit encore « (règle pas encore écrite à ce moment-là) » alors que les règles sont écrites juste dessous. À corriger avant toute analyse future.
 
-   **Suite donnée :** Résolu : la ligne 39 de contexte.md dit désormais « La définition du chiffre d'affaires retenue par le groupe est écrite ci-dessous » ; aucun champ de règle n'y est plus laissé vide.
+   **Suite donnée :** Résolu : l'introduction de la section « Les règles du métier » de contexte.md dit désormais « La définition du chiffre d'affaires retenue par le groupe est écrite ci-dessous » ; aucun champ de règle n'y est plus laissé vide.
 10. **Précision numérique** : résidus `DOUBLE` de l'ordre de 1e−10 à 1e−8 € ; nuls au centime. Les écarts base/CSV ne doivent pas être présentés comme des écarts métier.
 
 **La vérification**
@@ -243,7 +243,7 @@ Aucune correction n'est appliquée à la source et aucune marge n'est « corrig�
 - Frais de traitement : liés **5 525,56 €**, total fichier **5 604,94 €**, **79,38 €** sur ventes exclues non déduits.
 - Écart marge = recalculée − enregistrée : **+0,03 €** = **0,02 €** (2815 et 5313) + **0,01 €** d'arrondis ; porté par `2025-11`, année 2025, total. Doute bloquant : validation métier requise avant toute correction.
 
-  **Suite donnée :** Tranché : marge recalculée sans la colonne enregistrée, contexte.md, « Les règles du métier », « Marge » (l. 59) ; aucune correction de la colonne enregistrée n'est nécessaire.
+  **Suite donnée :** Tranché : marge recalculée sans la colonne enregistrée, contexte.md, « Les règles du métier », règle « Marge » ; aucune correction de la colonne enregistrée n'est nécessaire.
 - Par année : 2024 **91 990,60 €** (**25,61 %**) ; 2025 **105 276,13 €** (**24,33 %**).
 - Base vs CSV : écarts < `1e−8 €` (total < `1,1e−9 €`), nuls au centime ; aucun impact financier.
 - Contrôles d'addition et dénominateurs : années et 24 mois recombiennent le total à 0 au centime ; `ca_avant` au niveau 1, `ca_net` aux niveaux 2 et 3, aucune inversion.
