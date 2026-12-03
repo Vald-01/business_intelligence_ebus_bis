@@ -9,7 +9,9 @@
 
 | Membre | Rôle dans le groupe | Ce qu'il a fait | Ce qu'il a vérifié |
 |---|---|---|---|
-| Marie Pluys | Analyse et pilotage de l'IA | Exploration des données, requêtes, rapport | Recalcul des chiffres dans DuckDB |
+| Marie | Orchestrateur et rédacteur | A organisé le travail, lancé les sessions OpenCode puis Claude Code, et fait rédiger le rapport | A relu le rapport et vérifié que chaque chiffre renvoie à un fichier de requetes/ |
+| Titia | Analyste | A suivi les requêtes q01 à q08 et complété les règles de contexte.md quand une règle manquait | A recalculé les chiffres clés dans DuckDB et comparé les résultats entre les requêtes |
+| Marie | Challenger | A relu les requêtes et le rapport pour chercher ce qui ne tient pas | A contrôlé que les règles de contexte.md étaient appliquées partout, et repéré les erreurs de l'IA |
 
 ---
 
